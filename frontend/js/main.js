@@ -1,7 +1,8 @@
 // Holds what the app knows, shows one view at a time, and keeps the map in step with it.
+// Two modes share the window: the weather screen on top, and the map beneath it.
 import { api } from "./api.js";
 import { createBadges } from "./components/badge.js";
-import { iconButton } from "./components/parts.js";
+import { button, iconButton } from "./components/parts.js";
 import { fill, h } from "./dom.js";
 import { headlineText } from "./format.js";
 import { icon } from "./icons.js";
@@ -11,18 +12,26 @@ import { announce, enableNotifications } from "./notifications.js";
 import { alertsView } from "./views/alerts.js";
 import { driveView } from "./views/drive.js";
 import { findView } from "./views/find.js";
-import { homeView } from "./views/home.js";
+import { exploreView } from "./views/explore.js";
 import { editPlaceView, placeView, watchView } from "./views/place.js";
+import { lookupView, placesView } from "./views/places.js";
 import { routeView, tripView } from "./views/route.js";
+import { weatherView } from "./views/weather.js";
 
-const VIEWS = { home: homeView, find: findView, place: placeView, editPlace: editPlaceView, watch: watchView, route: routeView, trip: tripView, drive: driveView, alerts: alertsView };
-const REOPENED = ["place", "route", "drive"]; // what a reload returns to
-const LAST_VIEW = "nowcast.view";
+const WEATHER_VIEWS = { home: weatherView, places: placesView, lookup: lookupView };
+const SHARED_VIEWS = { alerts: alertsView, watch: watchView, editPlace: editPlaceView }; // open in whichever mode you are in
+const MAP_VIEWS = { map: exploreView, find: findView, place: placeView, route: routeView, trip: tripView, drive: driveView };
+const VIEWS = { ...WEATHER_VIEWS, ...SHARED_VIEWS, ...MAP_VIEWS };
+const REOPENED = ["map", "place", "route", "drive"]; // what a reload returns to; a new visit starts at the weather
+const LAST_VIEW = "nowcast.view", CHOSEN = "nowcast.place";
 const POLL_MS = 60000, NOTICE_MS = 6000, REVEAL_MS = 700, PERMISSION_WAIT_MS = 8000, LOCATION_WAIT_MS = 6000;
+const LEAVE_MS = 300, ARRIVE_MS = 1400; // as long as the fades in styles/transitions.css
+const DAYS_MS = 3600000, RETRY_MS = 60000, UNSAVED_SECONDS = 600;
 
 const slot = Object.fromEntries([...document.querySelectorAll("[data-slot]")].map((el) => [el.dataset.slot, el]));
-const state = { server: null, position: null };
-let trail = [], view = null, map = null, badges = null, snapshot = "", shownRain = "", drawn = null, noticeTimer;
+/** chosen: { id } of a saved place or { place } for another one, shown on the weather screen. */
+const state = { server: null, position: null, chosen: {} };
+let trail = [], view = null, mode = null, opening = 0, mapReady = null, map = null, badges = null, snapshot = "", shownRain = "", drawn = null, noticeTimer, arriveTimer;
 
 // --- moving between views ---
 
@@ -36,27 +45,101 @@ function back() {
   if (!trail.length) trail = [{ name: "home", params: {} }];
   open();
 }
+const WEATHER_ROOT = { name: "home", params: {} }, MAP_ROOT = { name: "map", params: {} };
+/** The first screen of the current mode. */
 function home() {
-  trail = [{ name: "home", params: {} }];
+  trail = mode === "map" ? [WEATHER_ROOT, MAP_ROOT] : [WEATHER_ROOT];
   open();
 }
-function open() {
+function toWeather() {
+  trail = [WEATHER_ROOT];
+  open();
+}
+async function toMap() {
+  trail = [WEATHER_ROOT, MAP_ROOT];
+  await open();
+  const place = current();
+  if (place && trail.at(-1) === MAP_ROOT) map.fly(place, 12);
+}
+const modeOf = (name) => (name in WEATHER_VIEWS ? "weather" : name in MAP_VIEWS ? "map" : (mode ?? "weather"));
+
+/** Shows the top of the trail. Changing mode takes a moment: the old one fades out, then the new one in. */
+async function open() {
+  const mine = ++opening;
   view?.leave?.();
-  const { name, params } = trail.at(-1);
+  view = null;
+  const { name, params } = trail.at(-1), next = modeOf(name);
+  if (next !== mode || document.body.dataset.leaving) {
+    try { await changeMode(next, mine); } catch (e) { if (mine === opening) { document.body.removeAttribute("data-leaving"); say(e.message); toWeather(); } return; }
+    if (mine !== opening) return;
+  }
   document.body.dataset.view = name;
   view = VIEWS[name](app, params);
-  slot.panel.replaceChildren(view.el);
-  slot.panel.scrollTop = 0;
+  const panel = mode === "map" ? slot.panel : slot.page;
+  panel.replaceChildren(view.el);
+  panel.scrollTop = 0;
   refresh();
   view.start?.();
   remember();
 }
-function remember() {
-  const last = trail.findLast((t) => REOPENED.includes(t.name));
-  const { name, params } = last ?? {};
-  if (last && trail.at(-1).name !== "home") localStorage.setItem(LAST_VIEW, JSON.stringify({ name, params }));
-  else localStorage.removeItem(LAST_VIEW);
+async function changeMode(next, mine) {
+  const { body } = document;
+  if (mode) {
+    body.dataset.leaving = mode;
+    await wait(LEAVE_MS);
+  }
+  if (next === "map") await mapReady;
+  if (mine !== opening) return;
+  mode = next;
+  (next === "map" ? slot.page : slot.panel).replaceChildren();
+  body.dataset.mode = body.dataset.arriving = next;
+  body.removeAttribute("data-leaving");
+  slot.weather.inert = next === "map";
+  slot.map.inert = slot.chrome.inert = next !== "map";
+  clearTimeout(arriveTimer);
+  arriveTimer = setTimeout(() => body.removeAttribute("data-arriving"), ARRIVE_MS);
 }
+function remember() {
+  const { name, params } = trail.findLast((t) => REOPENED.includes(t.name)) ?? {};
+  if (name) sessionStorage.setItem(LAST_VIEW, JSON.stringify({ name, params }));
+  else sessionStorage.removeItem(LAST_VIEW);
+}
+
+// --- the place on the weather screen ---
+
+/** The chosen place with its forecast, else where you are, else the first saved place. */
+function current() {
+  const { chosen, server } = state;
+  if (chosen.place) return { ...chosen.place, hours: [], timezone: kept.get(spot(chosen.place))?.found?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, ...chosen.forecast };
+  return server.places.find((p) => p.id === chosen.id) ?? server.places[0];
+}
+function choose(chosen) {
+  state.chosen = chosen;
+  if (chosen.id) localStorage.setItem(CHOSEN, chosen.id);
+  if (chosen.place) loadChosen();
+  toWeather();
+}
+function loadChosen() {
+  const { chosen } = state;
+  if (!chosen.place) return;
+  api.forecast(chosen.place).then((f) => { if (state.chosen === chosen) { chosen.forecast = f; refresh(); } }, (e) => say(e.message));
+}
+
+const kept = new Map(), spot = ({ lat, lon }) => `${lat.toFixed(2)},${lon.toFixed(2)}`;
+/** What is known now under `key`; asks for it when missing or old, and redraws once it arrives. */
+function keep(key, ask, goodFor) {
+  const entry = kept.get(key) ?? { due: 0 };
+  if (Date.now() >= entry.due) {
+    entry.due = Date.now() + RETRY_MS;
+    kept.set(key, entry);
+    ask().then((found) => { entry.found = found; entry.due = Date.now() + goodFor; refresh(); }, () => {});
+  }
+  return entry.found;
+}
+/** Ten days and the air for a place, or undefined until they are in. */
+const days = (place) => keep(spot(place), () => api.days(place), DAYS_MS);
+/** Where you are is called by the name of the area. */
+const nameOf = (place) => (place.role === "here" && keep(`name ${spot(place)}`, () => api.reverse(place), Infinity)?.area) || place.name;
 
 // --- drawing ---
 
@@ -65,9 +148,10 @@ function refresh() {
   const current = view;
   current.update(state);
   if (view !== current) return; // it stepped aside for another view
-  slot.tools.hidden = !!view.full;
+  if (mode !== "map") return;
+  slot.tools.hidden = slot.brand.hidden = !!view.full;
   drawHeadline();
-  if (map) drawMap(view.map?.() ?? {});
+  drawMap(view.map?.() ?? {});
 }
 
 /** One line over the map: the most pressing alert. Panels already showing a forecast speak for themselves. */
@@ -76,7 +160,7 @@ function drawHeadline() {
   const alerts = state.server.alerts.toSorted((a, b) => b.headline.severity - a.headline.severity || a.headline.starts_at - b.headline.starts_at);
   const [first] = alerts;
   const quiet = state.server.places.find((p) => p.headline);
-  const shown = first ?? (name === "home" && quiet && { headline: quiet.headline, label: quiet.name, subject: "place" });
+  const shown = first ?? (name === "map" && quiet && { headline: quiet.headline, label: quiet.name, subject: "place" });
   slot.headline.hidden = !shown || ["find", "drive", "alerts"].includes(name);
   if (slot.headline.hidden) return;
   fill(slot.headline, h("div", { class: "headline", "data-condition": shown.headline.kind },
@@ -194,6 +278,8 @@ async function poll() {
   try {
     await reload();
     if (offline) { offline = false; say(""); }
+    const { place, forecast } = state.chosen;
+    if (place && !(Date.now() / 1000 - forecast?.updated_at < UNSAVED_SECONDS)) loadChosen();
   } catch (e) {
     if (!offline) say(e.message);
     offline = true;
@@ -231,12 +317,16 @@ async function centreOnMe() {
 const basePlace = () => state.position ?? state.server.places[0];
 
 const app = {
-  api, state, go, back, home, refresh, reload, act, say, fill, announce, watchPosition, revealRoad,
+  api, state, current, choose, days, nameOf, toMap, go, back, home, refresh, reload, act, say, fill, announce, watchPosition, revealRoad,
   get map() { return map; },
   overview() { const base = basePlace(); if (base) map.fly(base, 12); },
   startFor(target) {
     const from = state.server.places.find((p) => Math.hypot(p.lat - target.lat, p.lon - target.lon) > 0.002);
     return from && { name: from.name, lat: from.lat, lon: from.lon };
+  },
+  async locate() {
+    const me = await Promise.race([findMe(), wait(LOCATION_WAIT_MS)]);
+    if (!me) throw new Error("Your location is off. Allow it for this page, or search for a place.");
   },
   dismiss: (id) => act(async () => { await api.dismissAlert(id); await reload(); }),
   /** Ask, but don't wait forever for an answer. */
@@ -251,27 +341,39 @@ function padding() {
   return { left: free.left - all.left, right: all.right - free.right, top: free.top - all.top, bottom: all.bottom - free.bottom };
 }
 
-async function start() {
-  fill(slot.tools, iconButton("bell", "Alerts", () => trail.at(-1).name !== "alerts" && go("alerts")), iconButton("locate", "Go to your location", centreOnMe));
-  let config;
-  [config] = await Promise.all([api.config(), reload()]);
+async function loadMap(config) {
   map = await createMap(slot.map, config, {
     padding,
     onMove: (center) => view?.onMove?.(center),
-    onTap: (point) => (view?.onTap ? view.onTap(point) : ["home", "place"].includes(trail.at(-1).name) && go("find", { use: "open", point })),
+    onTap: (point) => (view?.onTap ? view.onTap(point) : ["map", "place"].includes(trail.at(-1).name) && go("find", { use: "open", point })),
   });
   badges = createBadges(map);
-  trail = [{ name: "home", params: {} }];
-  const last = JSON.parse(localStorage.getItem(LAST_VIEW) ?? "null");
-  if (last && VIEWS[last.name]) trail.push(last);
-  const base = basePlace();
-  if (base) map.jump(base, 12); // before the view opens, which may then move somewhere closer
-  open();
-  findMe().then((me) => me && trail.length === 1 && view?.map?.().places && map.fly(me, 12));
-  api.live(poll);
-  setInterval(poll, POLL_MS);
-  setInterval(refresh, POLL_MS / 2); // keeps "in 35 min" honest
+  const base = current() ?? basePlace();
+  if (base) map.jump(base, 12);
   addEventListener("resize", () => map.resize());
 }
 
-start().catch((e) => say(e.message));
+async function start() {
+  fill(slot.brand, iconButton("weather", "Weather", toWeather), h("p", { class: "wordmark" }, "Nowcast"));
+  fill(slot.tools, iconButton("bell", "Alerts", () => trail.at(-1).name !== "alerts" && go("alerts")), iconButton("locate", "Go to your location", centreOnMe));
+  state.chosen = { id: +localStorage.getItem(CHOSEN) };
+  const [config] = await Promise.all([api.config(), reload()]);
+  mapReady = loadMap(config);
+  mapReady.catch(() => {}); // reported when the map is asked for
+  trail = [WEATHER_ROOT];
+  const last = JSON.parse(sessionStorage.getItem(LAST_VIEW) ?? "null");
+  if (last && VIEWS[last.name]) {
+    trail.push(MAP_ROOT);
+    if (last.name !== "map") trail.push(last);
+  }
+  open();
+  findMe().then((me) => me && trail.at(-1) === MAP_ROOT && map?.fly(me, 12));
+  api.live(poll);
+  setInterval(poll, POLL_MS);
+  setInterval(refresh, POLL_MS / 2); // keeps "in 35 min" honest
+}
+
+start().catch((e) => {
+  document.body.dataset.mode = "weather";
+  fill(slot.page, h("div", { class: "weather-page weather-page--stopped" }, h("p", { class: "hero__name" }, "Nowcast"), h("p", { role: "alert" }, e.message), button("Try again", () => location.reload(), true)));
+});

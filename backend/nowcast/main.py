@@ -166,11 +166,15 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     @app.get("/api/reverse")
     async def reverse(lat: Lat, lon: Lon):
         found = await service.maps.reverse(lat, lon)
-        return found or {"name": f"{lat:.4f}, {lon:.4f}", "detail": ""}
+        return found or {"name": f"{lat:.4f}, {lon:.4f}", "detail": "", "area": ""}
 
     @app.get("/api/forecast")
     async def forecast(lat: Lat, lon: Lon):
         return await service.forecast(lat, lon)
+
+    @app.get("/api/days")
+    async def days(lat: Lat, lon: Lon):
+        return await service.days(lat, lon)
 
     @app.put("/api/here")
     async def here(body: Point):

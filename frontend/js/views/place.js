@@ -1,5 +1,5 @@
 import { h } from "../dom.js";
-import { clock, compass, conditionName, degrees, rank, until } from "../format.js";
+import { clock, compass, conditionName, degrees, hourName, rank } from "../format.js";
 import { button, field, formPanel, headlineLine, iconButton, panelHead, days } from "../components/parts.js";
 import { createTimeline, level } from "../components/timeline.js";
 
@@ -42,7 +42,7 @@ export function placeView(app, params) {
       }
       timeline.update(p.hours.map((x, i) => ({
         level: level(x.chance, rank(x.condition)), condition: x.condition,
-        tick: i === 0 ? "Now" : i % 6 === 0 && i < p.hours.length - 2 ? clock(x.at, p.timezone) : null,
+        tick: i === 0 ? "Now" : i % 6 === 0 && i < p.hours.length - 2 ? hourName(x.at, p.timezone) : null,
         text: `${i ? clock(x.at, p.timezone) : "Now"}: ${conditionName(x.condition, x.is_day)}, ${degrees(x.temperature)}, ${x.chance ?? 0}% chance of rain`,
       })), at);
       app.fill(top,

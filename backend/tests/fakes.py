@@ -89,6 +89,7 @@ GOOGLE = {
             {
                 "types": ["street_address"],
                 "formatted_address": "10 Rue de Rivoli, 75004 Paris, France",
+                "address_components": [{"long_name": "Paris", "types": ["locality", "political"]}],
             },
         ],
     },
@@ -150,6 +151,10 @@ class FakeWeb:
         host, path, q = request.url.host, request.url.path, dict(request.url.params)
         if host == "api.open-meteo.com":
             return self.open_meteo(q)
+        if host == "air-quality-api.open-meteo.com":
+            if "air" in self.fail:
+                return httpx.Response(500)
+            return httpx.Response(200, json={"current": {"us_aqi": 41.6}})
         if host == "photon.komoot.io":
             return httpx.Response(200, json={"features": [] if q.get("q") == "Nowhere" else PHOTON})
         if host == "router.project-osrm.org":
@@ -159,6 +164,11 @@ class FakeWeb:
         raise AssertionError(f"unexpected call: {request.url}")
 
     def open_meteo(self, q: dict) -> httpx.Response:
+        if "daily" in q:
+            day = {v: [5, 6] for v in q["daily"].split(",")} | {"time": [BASE, BASE + 86400]}
+            day |= {"weather_code": [45, 95], "precipitation_probability_max": [10, 80]}
+            day |= {"cloud_cover_mean": [10, 90]}
+            return httpx.Response(200, json={"timezone": "Europe/Paris", "daily": day})
         if q.get("timezone") == "auto":
             return httpx.Response(200, json={"timezone": "Europe/Paris"})
         if "open_meteo" in self.fail:

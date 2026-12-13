@@ -6,13 +6,17 @@ style. `uv run pytest` fails if that stops being true, or if a raw colour appear
 - `styles/tokens.css`: every colour, font, size and radius. Most changes start and end here. The map
   reads its colours from the `--map-*` and `--weather-*` tokens too.
 - `styles/layout.css`: where the panel, headline and buttons sit, on phones and wide screens.
-- `styles/components/`: one file per component.
+- `styles/transitions.css`: the fade between the weather screen and the map. If you change its times,
+  change `LEAVE_MS` and `ARRIVE_MS` in `js/main.js` to match.
+- `styles/components/`: one file per component. `weather.css` is the home screen.
 
 ## Hooks
 
 | Hook | Values |
 |---|---|
-| `body[data-view]` | `home`, `find`, `place`, `route`, `drive`, `alerts` and the forms |
+| `body[data-view]` | `home`, `places`, `lookup`, `map`, `find`, `place`, `route`, `drive`, `alerts` and the forms |
+| `body[data-mode]` | `weather` or `map`; `data-leaving` and `data-arriving` name a mode while it fades |
+| `.dots__dot[data-lit]` | a lit dot in a meter |
 | `data-condition` | `clear`, `partly`, `cloudy`, `fog`, `wind`, `rain`, `heavy_rain`, `snow`, `storm` |
 | `.badge` with `data-kind` | what a map label marks: a place, a stop, or a change in the weather |
 | `.timeline` columns with `data-level` | `0` to `5` lit dots |

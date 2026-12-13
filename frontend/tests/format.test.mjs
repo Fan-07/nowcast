@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dayList, degrees, distance, duration, headlineText, until, when } from "../js/format.js";
+import { airWord, clockText, dayList, degrees, distance, duration, headlineText, hourName, today, until, uvWord, when } from "../js/format.js";
 
 const NOW = 1797091200, MIN = 60;
 
@@ -26,6 +26,23 @@ test("numbers are rounded for reading", () => {
 
 test("days are grouped and other days are named", () => {
   assert.deepEqual(["0123456", "43210", "65", "20"].map(dayList), ["Every day", "Weekdays", "Weekends", "Mon, Wed"]);
-  assert.equal(when(NOW + 3600, "UTC", NOW).length, 5);
-  assert.match(when(NOW + 86400, "UTC", NOW), /^[A-Z][a-z]{2} \d\d:\d\d$/);
+  assert.match(when(NOW + 3600, "UTC", NOW), /^\d+:\d\d [AP]M$/);
+  assert.match(when(NOW + 86400, "UTC", NOW), /^[A-Z][a-z]{2} \d+:\d\d [AP]M$/);
+});
+
+test("hours are whole, even where clocks run off the hour", () => {
+  const t = Date.UTC(2026, 11, 12, 18) / 1000; // 23:45 in Kathmandu, 23:30 in Kolkata
+  assert.equal(hourName(t, "Asia/Kathmandu"), "12 AM");
+  assert.equal(hourName(t, "Asia/Kolkata"), "12 AM");
+  assert.equal(hourName(t, "UTC"), "6 PM");
+  assert.equal(clockText("08:05"), "8:05 AM");
+});
+
+test("today is the last day that has begun, and readings have a word", () => {
+  const days = [0, 1, 2].map((i) => ({ at: NOW - 3600 + i * 86400 }));
+  assert.equal(today(days, NOW), days[0]);
+  assert.equal(today(days, NOW + 86400), days[1]);
+  assert.equal(today(undefined, NOW), undefined);
+  assert.deepEqual([0, 3, 11].map(uvWord), ["Low", "Moderate", "Extreme"]);
+  assert.deepEqual([42, 170, 400].map(airWord), ["Good", "Unhealthy", "Hazardous"]);
 });

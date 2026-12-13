@@ -6,6 +6,15 @@ from ..schema import Reading, Series, Spot
 from .base import current_from, get_json, num
 
 URL = "https://api.open-meteo.com/v1/forecast"
+AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+DAILY = {
+    "high": "temperature_2m_max",
+    "low": "temperature_2m_min",
+    "chance": "precipitation_probability_max",
+    "rain": "precipitation_sum",
+    "code": "weather_code",
+    "cloud": "cloud_cover_mean",
+}
 HOURLY = [
     "temperature_2m",
     "precipitation",
@@ -126,3 +135,33 @@ async def lookup_timezone(client: httpx.AsyncClient, lat: float, lon: float) -> 
     params = {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 1}
     body = await get_json(client, URL, params)
     return body.get("timezone") or "UTC"
+
+
+async def fetch_days(client: httpx.AsyncClient, lat: float, lon: float) -> tuple[str, list[dict]]:
+    """The place's timezone, and ten days starting with today there."""
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "daily": ",".join(DAILY.values()),
+        "forecast_days": 10,
+        "timezone": "auto",
+        "timeformat": "unixtime",
+    }
+    body = await get_json(client, URL, params)
+    daily = body.get("daily") or {}
+    rows = [
+        {"at": t}
+        | {
+            name: next(iter((daily.get(field) or [])[i : i + 1]), None)
+            for name, field in DAILY.items()
+        }
+        for i, t in enumerate(daily.get("time") or [])
+    ]
+    return body.get("timezone") or "UTC", [r for r in rows if r["high"] is not None]
+
+
+async def fetch_air(client: httpx.AsyncClient, lat: float, lon: float) -> int | None:
+    """US air quality index, or None where it is not known."""
+    body = await get_json(client, AIR_URL, {"latitude": lat, "longitude": lon, "current": "us_aqi"})
+    value = (body.get("current") or {}).get("us_aqi")
+    return None if value is None else round(value)

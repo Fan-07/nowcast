@@ -1,21 +1,47 @@
 import { s } from "./dom.js";
 
 const path = (d) => ["path", { d }];
-const CLOUD = path("M7 17.5a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6 1.3A3.4 3.4 0 0 1 17 17.5Z");
-const HIGH_CLOUD = path("M7 14a3.6 3.6 0 0 1-.3-7.2A5.2 5.2 0 0 1 16.8 8 3.1 3.1 0 0 1 17 14Z");
 
-// Filled shapes carry class "solid"; everything else is drawn with a line.
+/** A soft-edged disc with `lobes` bumps. */
+function scallop(cx, cy, r, lobes = 8, depth = 0.07) {
+  const points = Array.from({ length: 96 }, (_, i) => {
+    const angle = (i / 96) * 2 * Math.PI, reach = r * (1 + depth * Math.cos(lobes * angle));
+    return `${(cx + reach * Math.cos(angle)).toFixed(2)} ${(cy + reach * Math.sin(angle)).toFixed(2)}`;
+  });
+  return `M${points.join("L")}Z`;
+}
+const part = (name, d) => ["path", { class: name, d }];
+const LOW_CLOUD = part("cloud", "M10.2 19.5a3.7 3.7 0 0 1-.3-7.4 5 5 0 0 1 9.4 1.3 3.1 3.1 0 0 1 0 6.1Z");
+const RAIN_CLOUD = part("cloud", "M6.8 14.5a4 4 0 0 1-.3-8A5.6 5.6 0 0 1 17 8a3.3 3.3 0 0 1 .4 6.5Z");
+const drop = (x, y) => part("drop", `M${x} ${y}c1.1 1.6 1.9 2.5 1.9 3.6a1.9 1.9 0 0 1-3.8 0c0-1.1.8-2 1.9-3.6Z`);
+const flake = (x, y) => part("flake", `M${x} ${y - 2}v4M${x - 1.8} ${y - 1}l3.6 2M${x + 1.8} ${y - 1}l-3.6 2`);
+
+// Weather parts (sun, moon, cloud, drop, bolt, flake) have their own colours. Of the rest, "solid"
+// shapes are filled and everything else is drawn with a line.
 const SHAPES = {
-  clear: [["circle", { cx: 12, cy: 12, r: 4.5, class: "solid" }], path("M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4")],
-  night: [["path", { class: "solid", d: "M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7Z" }]],
-  partly: [["circle", { cx: 8.5, cy: 8, r: 3.2, class: "solid" }], path("M9.5 19a3.6 3.6 0 0 1-.3-7.2 5 5 0 0 1 9.5 1.2 3 3 0 0 1 .1 6Z")],
-  cloudy: [["path", { class: "solid", d: CLOUD[1].d }]],
+  clear: [part("sun", scallop(12, 12, 8.6))],
+  night: [part("moon", "M20.5 14.8A9 9 0 0 1 9.2 3.5a9 9 0 1 0 11.3 11.3Z")],
+  partly: [part("sun", scallop(9.5, 9, 6.6)), LOW_CLOUD],
+  "partly-night": [part("moon", "M13.4 11.6A6.4 6.4 0 0 1 8 2.8a6.6 6.6 0 1 0 5.4 8.8Z"), LOW_CLOUD],
+  cloudy: [part("cloud", "M7 18.5a4.6 4.6 0 0 1-.4-9.2A6.3 6.3 0 0 1 18.4 11a3.8 3.8 0 0 1 .3 7.5Z")],
   fog: [path("M4 8h16M6.5 12h11M4 16h16")],
   wind: [path("M3 9h11a2.8 2.8 0 1 0-2.8-2.8M3 13h15a2.8 2.8 0 1 1-2.8 2.8M3 17h7")],
-  rain: [HIGH_CLOUD, path("M8 17l-1 3M12.5 17l-1 3M17 17l-1 3")],
-  heavy_rain: [["path", { class: "solid", d: HIGH_CLOUD[1].d }], path("M7 16.5l-1.6 5M11 16.5l-1.6 5M15 16.5l-1.6 5M19 16.5l-1.6 5")],
-  snow: [path("M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5")],
-  storm: [HIGH_CLOUD, ["path", { class: "solid", d: "M13 11l-4.5 6H12l-1.5 5 5-6.5H12Z" }]],
+  rain: [RAIN_CLOUD, drop(12, 16.2)],
+  heavy_rain: [RAIN_CLOUD, drop(7, 16), drop(12, 17), drop(17, 16)],
+  snow: [RAIN_CLOUD, flake(8, 19), flake(15.5, 19.5)],
+  storm: [RAIN_CLOUD, part("bolt", "M13.4 12.2 8.8 18h3l-1.3 4.6 5-6.4h-3Z")],
+  map: [path("M9 4.5 3.5 6.8v12.7L9 17.2l6 2.3 5.5-2.3V4.5L15 6.8ZM9 4.5v12.7M15 6.8v12.7")],
+  places: [path("M4 7h10M4 12h7M4 17h6"), path("M17 20.5s-3.6-3.2-3.6-6a3.6 3.6 0 0 1 7.2 0c0 2.8-3.6 6-3.6 6Z")],
+  weather: [["circle", { cx: 9, cy: 9, r: 3.4 }], path("M9 2.6v1M2.6 9h1M4.5 4.5l.7.7M13.5 4.5l-.7.7M11 19.5a3.3 3.3 0 0 1-.2-6.6 4.5 4.5 0 0 1 8.5 1.2 2.7 2.7 0 0 1 0 5.4Z")],
+  clock: [["circle", { cx: 12, cy: 12, r: 9, class: "solid" }], ["path", { class: "cut", d: "M12 7v5.4l3.2 1.9" }]],
+  calendar: [path("M5 6.5h14V19H5ZM8.5 4v4M15.5 4v4"), ["path", { class: "solid", d: "M5 6.5h14V10H5Z" }]],
+  umbrella: [path("M4 12.5a8 8 0 0 1 16 0ZM12 12.5v5.3a2 2 0 0 0 4 0M12 4.5V3")],
+  uv: [["circle", { cx: 12, cy: 12, r: 4, class: "solid" }], path("M12 3.5v1.6M12 18.9v1.6M3.5 12h1.6M18.9 12h1.6M6 6l1.1 1.1M16.9 16.9 18 18M6 18l1.1-1.1M16.9 7.1 18 6")],
+  humidity: [path("M12 3.5c3.6 4.4 5.8 7.3 5.8 10.6a5.8 5.8 0 0 1-11.6 0c0-3.3 2.2-6.2 5.8-10.6Z")],
+  pressure: [path("M5 17.5a8.5 8.5 0 1 1 14 0M12 13l3.5-4")],
+  visibility: [path("M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z"), ["circle", { cx: 12, cy: 12, r: 2.6, class: "solid" }]],
+  air: [path("M4 8.5c2.7-2.6 5.3-2.6 8 0s5.3 2.6 8 0M4 15.5c2.7-2.6 5.3-2.6 8 0s5.3 2.6 8 0")],
+  edit: [path("M5 19h3.5L18.7 8.800l-3.5-3.5L5 15.5ZM13 7.5 16.5 11")],
   search: [["circle", { cx: 11, cy: 11, r: 6 }], path("M15.5 15.5 20 20")],
   back: [path("M14.5 5.5 8 12l6.5 6.5")],
   close: [path("M6 6l12 12M18 6 6 18")],
@@ -37,7 +63,7 @@ const SHAPES = {
 const MIRRORED = { "turn-left": "turn-right", "slight-left": "slight-right" };
 
 export function icon(name, { isDay = true } = {}) {
-  const shape = name === "clear" && !isDay ? "night" : (MIRRORED[name] ?? name);
+  const shape = (!isDay && { clear: "night", partly: "partly-night" }[name]) || (MIRRORED[name] ?? name);
   return s("svg", { class: "icon", viewBox: "0 0 24 24", "aria-hidden": "true" },
     s("g", MIRRORED[name] && { transform: "translate(24 0) scale(-1 1)" }, SHAPES[shape].map(([tag, props]) => s(tag, props))));
 }

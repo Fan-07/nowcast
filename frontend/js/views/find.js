@@ -2,7 +2,7 @@
 import { h } from "../dom.js";
 import { icon } from "../icons.js";
 import { iconButton, row } from "../components/parts.js";
-import { placeGlyph } from "./home.js";
+import { placeGlyph } from "./explore.js";
 
 const TYPING_MS = 250, MOVING_MS = 350;
 
