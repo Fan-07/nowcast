@@ -6,7 +6,8 @@ const SOON_SECONDS = 3600; // alerts this close are urgent: they chime and stay 
 const CHIME_WITHIN_SECONDS = 120; // a chime for old news would only confuse
 let audio;
 
-export const notificationState = () => ("Notification" in window ? Notification.permission : "unsupported");
+export const notificationState = () =>
+  !window.isSecureContext ? "insecure" : "Notification" in window ? Notification.permission : "unsupported";
 export const chimeOn = () => localStorage.getItem(CHIME) === "on";
 
 export async function enableNotifications() {
