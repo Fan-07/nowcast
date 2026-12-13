@@ -18,6 +18,25 @@ A database from an older version is upgraded on first start, after a copy is sav
 `nowcast.before-upgrade.db`. Each city's centre and your pins become places. The other generated spots and
 the old day plans are not carried over.
 
+## On your phone
+
+The app listens on your whole network, so any device on the same Wi-Fi can open it. On start it
+prints the address, for example `http://192.168.1.20:8000`. Set `NOWCAST_HOST=127.0.0.1` to keep it to
+this computer. There are no accounts: anyone on your network can see and change your places.
+
+Over plain `http`, browsers block your location and notifications on other devices. The page still
+works without them, and alerts still show in it. For both, serve it over HTTPS with a self-signed
+certificate (replace the address with yours):
+
+```sh
+openssl req -x509 -newkey rsa:2048 -nodes -days 825 -subj "/CN=nowcast" \
+  -addext "subjectAltName=IP:192.168.1.20,DNS:localhost" -keyout data/key.pem -out data/cert.pem
+```
+
+then set `NOWCAST_CERT=data/cert.pem` and `NOWCAST_KEY=data/key.pem` in `.env`, restart, open the
+`https` address and accept the browser's warning once. With a Google key, also allow that address
+on the browser key's referrer list.
+
 ## Google Maps
 
 The app runs with no key, on open map data. With one, Google supplies the map, search, roads, live
@@ -85,6 +104,8 @@ Everything is optional. Copy `.env.example` to `.env` to change:
 | `OPEN_METEO_MODELS` | `ecmwf_ifs025,gfs_seamless,icon_seamless` | Open-Meteo models to compare. |
 | `POLL_MINUTES` | `10` | How often every source is fetched while a page is open. |
 | `MAX_PLACES` | `12` | How many places you can save. |
+| `NOWCAST_HOST`, `NOWCAST_PORT` | `0.0.0.0`, `8000` | Where it listens. `127.0.0.1` keeps it to this computer. |
+| `NOWCAST_CERT`, `NOWCAST_KEY` | empty | Certificate and key files: serve HTTPS (see above). |
 | `PHOTON_URL`, `OSRM_URL` | the public servers | Search and roads without a key. |
 | `OLLAMA_MODELS` | `qwen3:4b,llama3.2:3b,phi4-mini,gemma3:4b` | `name=weight` gives a model's vote more weight. Leave empty to turn models off. |
 | `OLLAMA_URL`, `OLLAMA_TIMEOUT_SECONDS` | `http://localhost:11434`, `90` | |

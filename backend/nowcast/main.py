@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import socket
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
@@ -270,6 +271,27 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     return app
 
 
+def lan_address() -> str | None:
+    """This machine's address on the local network. Nothing is sent: UDP connect only picks a route."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # a documentation address; never reached
+            return probe.getsockname()[0]
+        except OSError:
+            return None
+
+
+def addresses(settings) -> list[str]:
+    scheme = "https" if settings.cert_file and settings.key_file else "http"
+    out = [f"{scheme}://localhost:{settings.port}"]
+    if settings.host in ("127.0.0.1", "localhost", "::1"):
+        return out
+    ip = settings.host if settings.host not in ("0.0.0.0", "::") else lan_address()
+    if ip:
+        out.append(f"{scheme}://{ip}:{settings.port}")
+    return out
+
+
 def run() -> None:
     import uvicorn
 
@@ -278,5 +300,16 @@ def run() -> None:
     )
     settings = load_settings()
     service = NowcastService(settings, Store(settings.db_path), load_engine_config())
-    print(f"Nowcast running at http://localhost:{settings.port}")
-    uvicorn.run(create_app(service), host="127.0.0.1", port=settings.port, log_level="warning")
+    here, *network = addresses(settings)
+    print(f"Nowcast running at {here}")
+    for url in network:
+        print(f"On other devices on this network: {url}")
+    https = bool(settings.cert_file and settings.key_file)
+    uvicorn.run(
+        create_app(service),
+        host=settings.host,
+        port=settings.port,
+        log_level="warning",
+        ssl_certfile=settings.cert_file if https else None,
+        ssl_keyfile=settings.key_file if https else None,
+    )

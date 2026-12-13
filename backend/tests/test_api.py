@@ -82,3 +82,14 @@ def test_rain_tiles_only_with_google(api):
 def test_the_page_and_its_files_are_served_fresh(api):
     r = api.get("/")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
+def test_lan_addresses_are_announced(monkeypatch):
+    from nowcast import main
+    from nowcast.config import Settings
+
+    monkeypatch.setattr(main, "lan_address", lambda: "192.168.1.20")
+    assert main.addresses(Settings()) == ["http://localhost:8000", "http://192.168.1.20:8000"]
+    assert main.addresses(Settings(host="127.0.0.1")) == ["http://localhost:8000"]
+    tls = Settings(cert_file="c.pem", key_file="k.pem")
+    assert main.addresses(tls)[1] == "https://192.168.1.20:8000"
