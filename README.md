@@ -166,7 +166,7 @@ Every 10 minutes while a page is open, for each saved place and your location:
 For a route, `engine/journey.py` picks points along the road, works out when you reach each one, and
 reads the forecast for that place and time.
 
-Thresholds live in `config/engine.toml`, other settings in `.env`. Restart after changing either.
+Thresholds live in `config/engine.toml`, other settings in `.env`. Restart after changing either
 
 ## Settings
 
