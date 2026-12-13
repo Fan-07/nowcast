@@ -9,8 +9,8 @@ apply. The rules are in `CLAUDE.md`.
 ## Nowcast, directions and geopositional data (Fan-07)
 
 ### Working on now
-- 2026-12-13: Branches `nowcast/readme-aras`, then `nowcast/readme-short`: README cut down to five short
-  casual paragraphs. No code changes.
+- 2026-12-13: Branches `nowcast/readme-aras`, then `nowcast/readme-short`: README with team and sources tables,
+  medium length. No code changes.
 
 ### Changed recently (things the other side may use)
 - 2026-12-13, on `nowcast/map-redesign`:
