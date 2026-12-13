@@ -62,3 +62,24 @@ def ramp(
         if h in values:
             setattr(r, field, values[h])
     return s
+
+
+def repeat(value, n: int = 12) -> list:
+    return [value] * n
+
+
+def columns(label: str, provider: str = "open_meteo", **fields: list) -> Series:
+    """One row per hour from three hours before BASE; each field is a list of values."""
+    n = max((len(v) for v in fields.values()), default=12)
+    return Series(
+        key=f"{provider}:{label.lower()}",
+        provider=provider,
+        model=label.lower(),
+        label=label,
+        spot_id=1,
+        fetched_at=NOW,
+        hourly=[
+            Reading(valid_at=BASE + (h - 3) * HOUR, **{k: v[h] for k, v in fields.items()})
+            for h in range(n)
+        ],
+    )

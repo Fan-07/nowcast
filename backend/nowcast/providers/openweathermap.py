@@ -63,6 +63,10 @@ def _reading(row: dict, t: int, rain_key: str, hours: int) -> Reading:
         wind_gusts_10m=round(gust * 3.6, 1) if gust is not None else None,
         weather_code=wmo(((row.get("weather") or [{}])[0]).get("id")),
         visibility=num(row.get("visibility")),
+        cloud_cover=num((row.get("clouds") or {}).get("all")),
+        relative_humidity_2m=num(main.get("humidity")),
+        apparent_temperature=num(main.get("feels_like")),
+        wind_direction_10m=num(wind.get("deg")),
     )
 
 
@@ -70,7 +74,7 @@ def parse(current: dict, forecast: dict, spot: Spot, now: int) -> Series:
     hourly = [
         _reading(row, int(row["dt"]), "3h", STEP_HOURS)
         for row in forecast.get("list", [])
-        if int(row["dt"]) <= now + 7 * 3600
+        if int(row["dt"]) <= now + 30 * 3600
     ]
     return Series(
         key="openweathermap:forecast",
@@ -100,7 +104,7 @@ class OpenWeatherMap:
         }
         cur, fc = await asyncio.gather(
             client.get(CURRENT_URL, params=params),
-            client.get(FORECAST_URL, params={**params, "cnt": 4}),
+            client.get(FORECAST_URL, params={**params, "cnt": 12}),
         )
         cur.raise_for_status()
         fc.raise_for_status()

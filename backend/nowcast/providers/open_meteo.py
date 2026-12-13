@@ -3,7 +3,7 @@
 import httpx
 
 from ..schema import Reading, Series, Spot
-from .base import current_from, num
+from .base import current_from, get_json, num
 
 URL = "https://api.open-meteo.com/v1/forecast"
 HOURLY = [
@@ -19,6 +19,12 @@ HOURLY = [
     "cape",
     "weather_code",
     "visibility",
+    "cloud_cover",
+    "relative_humidity_2m",
+    "apparent_temperature",
+    "uv_index",
+    "wind_direction_10m",
+    "is_day",
 ]
 # Open-Meteo has no pressure or probability at 15-minute resolution.
 MINUTELY = [
@@ -107,10 +113,16 @@ class OpenMeteo:
             "timeformat": "unixtime",
             "timezone": "GMT",
             "past_hours": 3,
-            "forecast_hours": 7,
+            "forecast_hours": 36,
             "past_minutely_15": 4,
             "forecast_minutely_15": 24,
         }
         r = await client.get(URL, params=params)
         r.raise_for_status()
         return parse(r.json(), spots, self.models, now)
+
+
+async def lookup_timezone(client: httpx.AsyncClient, lat: float, lon: float) -> str:
+    params = {"latitude": lat, "longitude": lon, "timezone": "auto", "forecast_days": 1}
+    body = await get_json(client, URL, params)
+    return body.get("timezone") or "UTC"
