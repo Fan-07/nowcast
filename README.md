@@ -92,10 +92,23 @@ uv run nowcast   # then open http://localhost:8000
 uv run pytest    # tests
 ```
 
-If your terminal says `uv` is not recognized (common on Windows), use `python -m uv` instead:
+**Windows: `'uv' is not recognized as an internal or external command`**
+
+`pip install uv` worked, but pip put `uv.exe` in a folder Windows doesn't search
+(for example `C:\Users\<you>\AppData\Roaming\Python\Python3xx\Scripts`). Run it through
+Python instead, which always works:
 ```sh
-python -m uv run nowcast
+python -m uv run nowcast    # then open http://localhost:8000
+python -m uv run pytest     # tests
 ```
+
+To make plain `uv` work from then on, do one of these, then open a new terminal:
+- Install uv with its own installer, which adds itself to PATH (in PowerShell):
+  `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+- Or add the Scripts folder above to PATH: Start → "Edit environment variables for your
+  account" → **Path** → **New** → paste the folder → OK.
+
+Note that `pip uv` is not a command; it's `pip install uv`, then `python -m uv ...`.
 
 No `.env` file or keys are needed. Optional keys and settings are in `.env.example`.
 
