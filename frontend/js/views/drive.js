@@ -1,23 +1,27 @@
-// Turn-by-turn. Follows the device when it is on the road; otherwise previews each step.
+// Turn-by-turn for the movement plan. Follows the device when it is on the way; otherwise
+// previews each step. Ends when the plan does.
 import { h } from "../dom.js";
 import { CONDITIONS, clock, distance, duration, nowSeconds, rank } from "../format.js";
 import { icon } from "../icons.js";
-import { arrow, atMetres, locate, nextStep, stopsAhead, weatherAhead } from "../nav.js";
-import { button, iconButton } from "../components/parts.js";
+import { arrow, atMetres, hazards, locate, nextStep, stopsAhead, weatherAhead } from "../nav.js";
+import { iconButton } from "../components/parts.js";
 
 const REFRESH_MS = 5 * 60000;
 const ON_ROAD_METRES = 500, OFF_ROAD_METRES = 50, OFF_ROAD_FIXES = 3, ARRIVED_METRES = 30;
 
 export function driveView(app, params) {
-  let stops = params.stops, route = null, place = null, preview = true, strays = 0, loading = false, watch, timer, lock, warned = 0, failed = null;
+  let stops = params.stops, mode = params.mode ?? app.state.server.plan?.mode ?? "drive", route = null, place = null, preview = true, strays = 0, loading = false, watch, timer, lock, warned = 0, failed = null;
   const el = h("div");
 
   async function load(from) {
     if (loading) return;
     loading = true;
     try {
-      if (from) stops = params.stops = [{ name: "Your location", ...from }, ...stopsAhead(route, place, stops)];
-      route = await app.api.route(stops);
+      if (from) {
+        stops = params.stops = [{ name: "Your location", ...from }, ...stopsAhead(route, place, stops)];
+        if (app.state.server.plan) app.api.changePlan(stops).then(app.reload, () => {}); // what is left of the plan
+      }
+      route = await app.api.route(stops, undefined, mode);
       failed = null;
       place = app.state.position && !preview ? locate(route, [app.state.position.lat, app.state.position.lon]) : atMetres(route, 0);
       strays = 0;
@@ -55,12 +59,12 @@ export function driveView(app, params) {
     place = atMetres(route, route.metres[route.steps[wanted - 1].index]);
     show();
   };
-  const end = () => { app.home(); app.overview(); };
+  const end = () => (app.state.server.plan ? app.endPlan() : (app.home(), app.overview()));
 
   return {
     el,
     full: true,
-    map: () => ({ route, departure: route?.departures[0], stops, driver: place }),
+    map: () => ({ route, departure: route?.departures[0], stops, driver: place, hazards: route && hazards(route) }),
     async start() {
       watch = app.watchPosition(moved);
       timer = setInterval(() => route && load(preview ? undefined : { lat: place.lat, lon: place.lon }), REFRESH_MS);
@@ -69,8 +73,10 @@ export function driveView(app, params) {
       if (route && app.state.position) moved(app.state.position);
     },
     leave() { watch?.(); clearInterval(timer); lock?.release(); app.map.release(); },
-    update() {
-      if (!route) return app.fill(el, h("div", { class: "drive__foot" }, h("p", null, failed ?? "Finding the road…"), button("End", end)));
+    update({ server }) {
+      if (!server.plan && params.planned) return app.home(); // ended somewhere else
+      params.planned = !!server.plan;
+      if (!route) return app.fill(el, h("div", { class: "drive__foot" }, h("p", null, failed ?? "Finding the way…"), endButton(end)));
       const next = nextStep(route, place), left = route.metres.at(-1) - place.metres, seconds = route.seconds.at(-1) - place.seconds;
       const arrived = left < ARRIVED_METRES || !next;
       const weather = route.departures[0] && weatherAhead(route, route.departures[0], place);
@@ -81,9 +87,12 @@ export function driveView(app, params) {
           weather && h("p", { class: "headline-line", "data-condition": weather.condition }, icon(weather.condition), weather.clears ? `${CONDITIONS[weather.condition]} clears in ${duration(weather.seconds)}` : `${CONDITIONS[weather.condition]} in ${duration(weather.seconds)}`),
           h("div", { class: "drive__summary" },
             h("div", null, h("p", { class: "drive__arrive" }, clock(nowSeconds() + seconds, route.timezone)), h("p", { class: "quiet" }, arrived ? "Arrived" : `${duration(seconds)}, ${distance(left)}`)),
+            iconButton("weather", "Weather, keeping the plan", app.toWeather, { "data-focus": "weather" }),
             preview && h("div", { class: "drive__preview" }, iconButton("back", "Previous step", () => step(-1), { "data-focus": "prev" }), iconButton("back", "Next step", () => step(1), { "data-focus": "next", "data-flip": "true" })),
-            button("End", end)),
+            endButton(end)),
           preview && h("p", { class: "quiet" }, "Preview. Live directions begin when you're near the start.")));
     },
   };
 }
+
+const endButton = (end) => h("button", { class: "button button--end", type: "button", "data-focus": "end-plan", onclick: end }, "End Movement Plan");

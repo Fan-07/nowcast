@@ -24,6 +24,8 @@ class Settings:
     google_browser_key: str = ""  # sent to the page: draws the map
     photon_url: str = "https://photon.komoot.io"
     osrm_url: str = "https://router.project-osrm.org"
+    osrm_bike_url: str = "https://routing.openstreetmap.de/routed-bike"
+    osrm_foot_url: str = "https://routing.openstreetmap.de/routed-foot"
     max_places: int = 12
     weatherapi_key: str = ""
     openweathermap_key: str = ""
@@ -68,6 +70,8 @@ def load_settings() -> Settings:
         google_browser_key=env("GOOGLE_MAPS_BROWSER_KEY", "").strip() or google,
         photon_url=(env("PHOTON_URL", "") or Settings.photon_url).rstrip("/"),
         osrm_url=(env("OSRM_URL", "") or Settings.osrm_url).rstrip("/"),
+        osrm_bike_url=(env("OSRM_BIKE_URL", "") or Settings.osrm_bike_url).rstrip("/"),
+        osrm_foot_url=(env("OSRM_FOOT_URL", "") or Settings.osrm_foot_url).rstrip("/"),
         max_places=int(env("MAX_PLACES", "") or 12),
         weatherapi_key=env("WEATHERAPI_KEY", "").strip(),
         openweathermap_key=env("OPENWEATHERMAP_KEY", "").strip(),

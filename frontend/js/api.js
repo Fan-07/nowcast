@@ -34,9 +34,15 @@ export const api = {
   addPlace: ({ name, lat, lon, role = "" }) => call("/places", "POST", { name, lat, lon, role }),
   editPlace: (id, name, role) => call(`/places/${id}`, "PATCH", { name, role }),
   removePlace: (id) => call(`/places/${id}`, "DELETE"),
-  route: (stops, around) => call("/route", "POST", { stops: stopsOf(stops), around }),
+  route: (stops, around, mode = "drive") => call("/route", "POST", { stops: stopsOf(stops), around, mode }),
+  /** Car, bike and on foot: how long, how far and the weather, leaving now. */
+  modes: (stops) => call("/route/modes", "POST", { stops: stopsOf(stops) }),
   saveTrip: (id, trip) => call(id ? `/trips/${id}` : "/trips", id ? "PUT" : "POST", { ...trip, stops: stopsOf(trip.stops) }),
   removeTrip: (id) => call(`/trips/${id}`, "DELETE"),
+  // the movement plan being followed now
+  startPlan: ({ name, stops, mode }) => call("/plan", "POST", { name, stops: stopsOf(stops), mode }),
+  changePlan: (stops) => call("/plan", "PUT", { stops: stopsOf(stops) }),
+  endPlan: () => call("/plan", "DELETE"),
   addWatch: (watch) => call("/watches", "POST", watch),
   removeWatch: (id) => call(`/watches/${id}`, "DELETE"),
   dismissAlert: (id) => call(`/alerts/${id}/dismiss`, "POST"),

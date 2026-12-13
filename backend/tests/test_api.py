@@ -12,8 +12,28 @@ def api(svc):
         yield client
 
 
+def test_plan_endpoints(api):
+    stops = [{"name": "A", "lat": 48.85, "lon": 2.35}, {"name": "B", "lat": 48.9, "lon": 2.35}]
+    assert api.post("/api/route", json={"stops": stops, "mode": "walk"}).json()["mode"] == "walk"
+    assert api.post("/api/route", json={"stops": stops, "mode": "plane"}).status_code == 422
+    assert len(api.post("/api/route/modes", json={"stops": stops}).json()) == 3
+    started = api.post("/api/plan", json={"name": "Go", "stops": stops, "mode": "bicycle"})
+    assert started.status_code == 201 and started.json()["mode"] == "bicycle"
+    assert api.get("/api/state").json()["plan"]["name"] == "Go"
+    assert api.put("/api/plan", json={"stops": stops[:1]}).json() is None
+    assert api.put("/api/plan", json={"stops": stops}).status_code == 404
+    api.post("/api/plan", json={"name": "Go", "stops": stops})
+    assert api.delete("/api/plan").status_code == 204
+    assert api.get("/api/state").json()["plan"] is None
+
+
 def test_config_without_a_key_uses_open_maps(api):
-    assert api.get("/api/config").json() == {"map": "open", "rain_tiles": False, "key": ""}
+    assert api.get("/api/config").json() == {
+        "map": "open",
+        "rain_tiles": False,
+        "key": "",
+        "https_port": 8443,
+    }
 
 
 def test_config_with_a_key_sends_only_the_browser_key(make_service):
