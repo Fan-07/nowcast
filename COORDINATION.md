@@ -9,9 +9,8 @@ apply. The rules are in `CLAUDE.md`.
 ## Nowcast, directions and geopositional data (Fan-07)
 
 ### Working on now
-- 2026-12-13: Branch `nowcast/readme-aras`: the full README (tutorials, how weather is tracked,
-  every model used, what runs locally, limits, how it was built). Keeps the team and sources
-  sections Nirbhaya added. No code changes.
+- 2026-12-13: Branches `nowcast/readme-aras`, then `nowcast/readme-short`: README cut down to five short
+  casual paragraphs. No code changes.
 
 ### Changed recently (things the other side may use)
 - 2026-12-13, on `nowcast/map-redesign`:
