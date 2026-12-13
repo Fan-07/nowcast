@@ -4,7 +4,7 @@ from ..schema import Series, SpotAnalysis
 from .consensus import find_conflicts, score_consensus
 from .deltas import compute_deltas
 from .events import detect_shifts
-from .rules import assess
+from .rules import assess, hourly_levels
 from .timeline import usable
 
 
@@ -24,4 +24,5 @@ def analyse_spot(spot_id: int, series: list[Series], now: int, cfg: dict) -> Spo
         conflicts=conflicts,
         shifts=shifts,
         rules=assess(series, shifts, conflicts, now, cfg),
+        hourly_risk=hourly_levels(series, now, cfg),
     )

@@ -4,6 +4,7 @@ from ..schema import (
     RISK_ORDER,
     Assessment,
     Conflict,
+    HourRisk,
     Reading,
     RiskLevel,
     Series,
@@ -46,6 +47,20 @@ def combine_levels(levels: list[int]) -> int:
     if len(ranked) < 2:
         return ranked[0] if ranked else 0
     return max(ranked[1], ranked[0] - 1, 1 if ranked[0] else 0)
+
+
+def hourly_levels(series: list[Series], now: int, cfg: dict) -> list[HourRisk]:
+    """The combined level for each hour of the window (shifts not included)."""
+    return [
+        HourRisk(
+            valid_at=t,
+            lead_minutes=lead_minutes(t, now),
+            level=RISK_ORDER[
+                combine_levels([reading_level(r, cfg) for s in series if (r := covering(s, t))])
+            ],
+        )
+        for t in lead_hours(now, cfg["window"]["lead_hours"])
+    ]
 
 
 def window_rain_chance(series: list[Series], now: int, cfg: dict) -> list[float]:

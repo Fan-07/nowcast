@@ -75,6 +75,12 @@ def _reading(row: dict, t: int) -> Reading:
         wind_gusts_10m=num(row.get("gust_kph")),
         weather_code=CODES.get(code),
         visibility=vis * 1000 if vis is not None else None,
+        cloud_cover=num(row.get("cloud")),
+        relative_humidity_2m=num(row.get("humidity")),
+        apparent_temperature=num(row.get("feelslike_c")),
+        uv_index=num(row.get("uv")),
+        wind_direction_10m=num(row.get("wind_degree")),
+        is_day=row.get("is_day"),
     )
 
 
@@ -83,7 +89,7 @@ def parse(payload: dict, spot: Spot, now: int) -> Series:
     hourly = [
         _reading(h, int(h["time_epoch"]))
         for h in hours
-        if now - 3 * 3600 <= int(h["time_epoch"]) <= now + 7 * 3600
+        if now - 3 * 3600 <= int(h["time_epoch"]) <= now + 30 * 3600
     ]
     cur = payload.get("current")
     return Series(

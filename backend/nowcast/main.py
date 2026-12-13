@@ -1,21 +1,83 @@
 """HTTP API and the static page. Run with `uv run nowcast`."""
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
+from typing import Annotated, Literal
 
-import httpx
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi import Path as UrlPart
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from .config import ROOT, load_engine_config, load_settings
-from .providers import geocode
-from .providers.base import TIMEOUT
-from .schema import City, CityChoice, PinRequest, ShiftDetected, Spot
+from .errors import NoRoute, NotFound, PlaceLimit
+from .providers.base import SourceError
+from .providers.google import GoogleMaps
+from .schema import ShiftDetected
 from .service import NowcastService
 from .store import Store
 
 FRONTEND = ROOT / "frontend"
+HEARTBEAT_SECONDS = 20
+log = logging.getLogger("nowcast.api")
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Lat = Annotated[float, Field(ge=-90, le=90)]
+Lon = Annotated[float, Field(ge=-180, le=180)]
+Clock = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+Days = Annotated[str, Field(pattern=r"^[0-6]{1,7}$")]
+Role = Literal["", "home", "work"]
+SESSION = r"^[A-Za-z0-9_-]{0,64}$"
+
+
+class Point(BaseModel):
+    lat: Lat
+    lon: Lon
+
+
+class PlaceIn(Point):
+    name: Name
+    role: Role = ""
+
+
+class PlaceEdit(BaseModel):
+    name: Name
+    role: Role = ""
+
+
+class Stop(Point):
+    name: Name
+
+
+class RouteIn(BaseModel):
+    stops: list[Stop] = Field(min_length=2, max_length=7)
+
+
+class RouteAsk(RouteIn):
+    around: int | None = None
+
+
+class TripIn(RouteIn):
+    name: Name
+    depart: Clock
+    days: Days = "0123456"
+
+
+class WatchIn(BaseModel):
+    place_id: int
+    kind: Literal["any", "rain", "storm", "snow", "wind", "cloud"]
+    start: Clock
+    finish: Clock
+    days: Days = "0123456"
+
+    @field_validator("finish")
+    @classmethod
+    def some_length(cls, v, info):
+        if v == info.data.get("start"):
+            raise ValueError("a window needs a different end")
+        return v
 
 
 def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
@@ -26,105 +88,183 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
         await service.stop()
 
     app = FastAPI(title="Nowcast", lifespan=lifespan)
-    store = service.store
+    settings = service.settings
 
-    def current() -> City:
-        city = store.current_city()
-        if not city:
-            raise HTTPException(409, "Choose a city first")
-        return city
+    @app.exception_handler(NotFound)
+    async def not_found(_: Request, e: NotFound):
+        return JSONResponse({"detail": f"That {e} no longer exists."}, 404)
+
+    @app.exception_handler(PlaceLimit)
+    async def limit(_: Request, e: PlaceLimit):
+        return JSONResponse({"detail": f"You can save up to {e} places. Remove one first."}, 409)
+
+    @app.exception_handler(NoRoute)
+    async def no_route(_: Request, e: NoRoute):
+        return JSONResponse({"detail": "No road connects these places."}, 404)
+
+    @app.exception_handler(SourceError)
+    async def source_failed(request: Request, e: SourceError):
+        log.warning("%s: an outside service %s", request.url.path, e)  # the page stays plain
+        return JSONResponse({"detail": "Can't get that right now. Try again in a minute."}, 502)
+
+    # --- diagnostics (not shown on the page) -------------------------------------------------
 
     @app.get("/api/status")
     def status() -> dict:
         return {
             "last_refresh": service.last_refresh,
             "last_error": service.last_error,
-            "poll_minutes": service.settings.poll_minutes,
+            "poll_minutes": settings.poll_minutes,
+            "map": "google" if settings.google_key else "open",
             "sources": service.aggregator.status,
             "models": {
                 **service.pipeline.status,
-                "configured": [m.name for m in service.settings.ollama_models],
+                "configured": [m.name for m in settings.ollama_models],
             },
-        }
-
-    @app.get("/api/cities/search")
-    async def search(q: str) -> list[CityChoice]:
-        try:
-            async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-                return await geocode.search(client, q)
-        except httpx.HTTPError as e:
-            raise HTTPException(502, f"City search is unavailable: {type(e).__name__}") from e
-
-    @app.get("/api/cities")
-    def cities() -> list[City]:
-        return store.cities()
-
-    @app.get("/api/city")
-    def city() -> dict:
-        c = store.current_city()
-        return {"city": c, "spots": store.spots(c.id) if c else []}
-
-    @app.put("/api/city")
-    def select_city(choice: CityChoice) -> dict:
-        c = store.select_city(choice, service.settings.spot_offset_km)
-        service.request_refresh()
-        return {"city": c, "spots": store.spots(c.id)}
-
-    @app.post("/api/spots", status_code=201)
-    def add_pin(pin: PinRequest) -> Spot:
-        spot = store.add_pin(current().id, pin.name, pin.latitude, pin.longitude)
-        service.request_refresh()
-        return spot
-
-    @app.delete("/api/spots/{spot_id}", status_code=204)
-    def delete_spot(spot_id: int) -> None:
-        if not store.delete_spot(spot_id):
-            raise HTTPException(404, "No such spot")
-
-    @app.get("/api/overview")
-    def overview() -> dict:
-        c = store.current_city()
-        rows = []
-        for spot in store.spots(c.id) if c else []:
-            analysis, final = store.analysis(spot.id), store.assessment(spot.id)
-            now = next((s.current for s in store.series(spot.id) if s.current), None)
-            rows.append(
-                {
-                    "spot": spot,
-                    "has_data": bool(analysis and analysis.has_data),
-                    "assessment": final,
-                    "consensus_score": analysis.consensus.consensus_score if analysis else None,
-                    "active_events": len(store.active_events(spot.id)),
-                    "now": now,
-                }
-            )
-        return {"city": c, "spots": rows}
-
-    @app.get("/api/spots/{spot_id}")
-    def spot_detail(spot_id: int) -> dict:
-        spot = store.spot(spot_id)
-        if not spot:
-            raise HTTPException(404, "No such spot")
-        return {
-            "spot": spot,
-            "series": store.series(spot_id),
-            "analysis": store.analysis(spot_id),
-            "assessment": store.assessment(spot_id),
-            "events": store.events(spot_id=spot_id, limit=20),
         }
 
     @app.get("/api/events")
     def events(status: str | None = None, limit: int = 50) -> list[ShiftDetected]:
-        return store.events(status=status, limit=min(max(limit, 1), 500))
+        return service.store.events(status=status, limit=min(max(limit, 1), 500))
 
-    @app.post("/api/refresh", status_code=202)
-    def refresh() -> dict:
-        service.request_refresh()
-        return {"queued": True}
+    # --- the page ----------------------------------------------------------------------------
+
+    @app.get("/api/config")
+    def config() -> dict:
+        """What the page needs to draw its map. The browser key is public by design."""
+        google = bool(settings.google_key)
+        return {
+            "map": "google" if google else "open",
+            "rain_tiles": google,
+            "key": settings.google_browser_key if google else "",
+        }
+
+    @app.get("/api/state")
+    def state() -> dict:
+        return service.state()
+
+    @app.get("/api/search")
+    async def search(
+        q: Annotated[str, Query(min_length=2, max_length=120)],
+        lat: Lat | None = None,
+        lon: Lon | None = None,
+        session: Annotated[str, Query(pattern=SESSION)] = "",
+    ):
+        near = (lat, lon) if lat is not None and lon is not None else None
+        return await service.maps.search(q, near, session)
+
+    @app.get("/api/search/{ref}")
+    async def resolve(
+        ref: Annotated[str, UrlPart(pattern=r"^[A-Za-z0-9_-]{1,300}$")],
+        session: Annotated[str, Query(pattern=SESSION)] = "",
+    ):
+        return await service.maps.resolve(ref, session)
+
+    @app.get("/api/reverse")
+    async def reverse(lat: Lat, lon: Lon):
+        found = await service.maps.reverse(lat, lon)
+        return found or {"name": f"{lat:.4f}, {lon:.4f}", "detail": ""}
+
+    @app.get("/api/forecast")
+    async def forecast(lat: Lat, lon: Lon):
+        return await service.forecast(lat, lon)
+
+    @app.put("/api/here")
+    async def here(body: Point):
+        return await service.locate(body.lat, body.lon)
+
+    @app.post("/api/places", status_code=201)
+    async def add_place(body: PlaceIn):
+        return await service.add_place(**body.model_dump())
+
+    @app.patch("/api/places/{place_id}")
+    def edit_place(place_id: int, body: PlaceEdit):
+        return service.update_place(place_id, **body.model_dump())
+
+    @app.delete("/api/places/{place_id}", status_code=204)
+    def remove_place(place_id: int) -> None:
+        service.remove_place(place_id)
+
+    @app.post("/api/route")
+    async def route(body: RouteAsk):
+        return await service.route(**body.model_dump())
+
+    @app.post("/api/trips", status_code=201)
+    async def add_trip(body: TripIn):
+        return await service.save_trip(None, body.model_dump())
+
+    @app.put("/api/trips/{trip_id}")
+    async def edit_trip(trip_id: int, body: TripIn):
+        return await service.save_trip(trip_id, body.model_dump())
+
+    @app.delete("/api/trips/{trip_id}", status_code=204)
+    def remove_trip(trip_id: int) -> None:
+        service.remove_trip(trip_id)
+
+    @app.post("/api/watches", status_code=201)
+    def add_watch(body: WatchIn):
+        return service.add_watch(**body.model_dump())
+
+    @app.delete("/api/watches/{watch_id}", status_code=204)
+    def remove_watch(watch_id: int) -> None:
+        service.remove_watch(watch_id)
+
+    @app.post("/api/alerts/test", status_code=204)
+    def test_alert() -> None:
+        service.watcher.test()
+
+    @app.post("/api/alerts/{alert_id}/dismiss", status_code=204)
+    def dismiss(alert_id: int) -> None:
+        service.watcher.dismiss(alert_id)
+
+    @app.get("/api/rain/{z}/{x}/{y}")
+    async def rain(
+        z: Annotated[int, UrlPart(ge=0, le=16)],
+        x: Annotated[int, UrlPart(ge=0)],
+        y: Annotated[int, UrlPart(ge=0)],
+        at: int = 0,
+    ):
+        if not isinstance(service.maps, GoogleMaps):
+            raise HTTPException(404)
+        image = await service.maps.rain_tile(z, x, y, at, service.now())
+        return Response(image, media_type="image/png", headers={"Cache-Control": "max-age=600"})
+
+    @app.post("/api/refresh")
+    async def refresh() -> dict:
+        """Fetches every source now and returns once the engine has run."""
+        await service.refresh()
+        return {"last_refresh": service.last_refresh}
+
+    @app.get("/api/live")
+    async def live(request: Request):
+        """Server-Sent Events: a message whenever something the page shows has changed."""
+        queue = service.live.subscribe()
+
+        async def stream():
+            try:
+                yield "data: {}\n\n"
+                while not await request.is_disconnected():
+                    try:
+                        yield await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS)
+                    except TimeoutError:
+                        yield ": keep-alive\n\n"
+            finally:
+                service.live.unsubscribe(queue)
+
+        return StreamingResponse(
+            stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
+        )
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
         return FileResponse(FRONTEND / "index.html")
+
+    @app.middleware("http")
+    async def revalidate(request, call_next):
+        """The page is local and changes with the code: always check for a newer copy."""
+        response = await call_next(request)
+        response.headers.setdefault("Cache-Control", "no-cache")
+        return response
 
     app.mount("/", StaticFiles(directory=FRONTEND), name="frontend")
     return app

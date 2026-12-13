@@ -20,11 +20,15 @@ class OllamaModel:
 
 @dataclass
 class Settings:
+    google_key: str = ""  # stays on this machine: weather, routes, places
+    google_browser_key: str = ""  # sent to the page: draws the map
+    photon_url: str = "https://photon.komoot.io"
+    osrm_url: str = "https://router.project-osrm.org"
+    max_places: int = 12
     weatherapi_key: str = ""
     openweathermap_key: str = ""
     open_meteo_models: list[str] = field(default_factory=lambda: DEFAULT_MODELS.split(","))
     poll_minutes: float = 10
-    spot_offset_km: float = 6
     ollama_url: str = "http://localhost:11434"
     ollama_models: list[OllamaModel] = field(default_factory=list)
     ollama_timeout_seconds: float = 90
@@ -54,12 +58,17 @@ def _list(text: str) -> list[str]:
 def load_settings() -> Settings:
     load_dotenv(ROOT / ".env")
     env = os.environ.get
+    google = env("GOOGLE_MAPS_API_KEY", "").strip()
     return Settings(
+        google_key=google,
+        google_browser_key=env("GOOGLE_MAPS_BROWSER_KEY", "").strip() or google,
+        photon_url=(env("PHOTON_URL", "") or Settings.photon_url).rstrip("/"),
+        osrm_url=(env("OSRM_URL", "") or Settings.osrm_url).rstrip("/"),
+        max_places=int(env("MAX_PLACES", "") or 12),
         weatherapi_key=env("WEATHERAPI_KEY", "").strip(),
         openweathermap_key=env("OPENWEATHERMAP_KEY", "").strip(),
         open_meteo_models=_list(env("OPEN_METEO_MODELS", "") or DEFAULT_MODELS),
         poll_minutes=float(env("POLL_MINUTES", "") or 10),
-        spot_offset_km=float(env("SPOT_OFFSET_KM", "") or 6),
         ollama_url=(env("OLLAMA_URL", "") or "http://localhost:11434").rstrip("/"),
         ollama_models=parse_models(env("OLLAMA_MODELS", DEFAULT_SLMS)),
         ollama_timeout_seconds=float(env("OLLAMA_TIMEOUT_SECONDS", "") or 90),

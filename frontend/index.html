@@ -1,33 +1,23 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nowcast</title>
-  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="/styles/tokens.css">
-  <link rel="stylesheet" href="/styles/base.css">
-  <link rel="stylesheet" href="/styles/layout.css">
-  <link rel="stylesheet" href="/styles/components.css">
-</head>
-<body>
-  <header class="app-header">
-    <h1 class="app-title">Nowcast</h1>
-    <div class="city-picker" data-view="city-picker"></div>
-  </header>
-
-  <main class="app-main">
-    <section class="panel panel--map" aria-label="Map">
-      <div class="map" data-view="map"></div>
-      <p class="hint">Click the map to pin a spot.</p>
-    </section>
-    <section class="panel panel--spots" aria-label="Spots" data-view="spot-list"></section>
-    <section class="panel panel--detail" aria-label="Spot detail" data-view="spot-detail"></section>
-  </main>
-
-  <footer class="app-footer" data-view="status-bar"></footer>
-
-  <script src="/vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="/js/main.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>Nowcast</title>
+    <link rel="icon" href="data:," />
+    <link rel="preload" href="fonts/doto.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css" />
+    <link rel="stylesheet" href="styles/index.css" />
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <div class="map" data-slot="map"></div>
+    <div class="map-free" data-slot="free"><div class="map-pin" data-slot="pin" hidden></div></div>
+    <p class="wordmark">Nowcast</p>
+    <div class="headline-slot" data-slot="headline" role="status" hidden></div>
+    <div class="tools" data-slot="tools"></div>
+    <main class="sheet" data-slot="panel"></main>
+    <p class="notice" data-slot="notice" role="status" hidden></p>
+  </body>
 </html>

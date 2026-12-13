@@ -1,41 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { covering, formatEta, formatValue, sourceTable } from "../js/format.js";
+import { dayList, degrees, distance, duration, headlineText, until, when } from "../js/format.js";
 
-test("eta wording", () => {
-  assert.equal(formatEta(null), "—");
-  assert.equal(formatEta(0), "now");
-  assert.equal(formatEta(45), "in 45 min");
-  assert.equal(formatEta(90), "in 1 h 30 min");
-  assert.equal(formatEta(120), "in 2 h");
+const NOW = 1797091200, MIN = 60;
+
+test("time until something reads naturally", () => {
+  for (const [min, text] of [[1, "now"], [12, "in 12 min"], [33, "in 35 min"], [90, "in 90 min"], [118, "in 2 hours"], [150, "in 2.5 hours"], [181, "in 3 hours"]])
+    assert.equal(until(NOW + min * MIN, NOW), text);
 });
 
-test("values", () => {
-  assert.equal(formatValue(null, "mm/h"), "—");
-  assert.equal(formatValue(80, "%"), "80%");
-  assert.equal(formatValue(1.25, "mm/h"), "1.3 mm/h");
-  assert.equal(formatValue(3.0, "hPa"), "3 hPa");
+test("headlines are plain sentences", () => {
+  const h = (kind, min, phase = "starting") => ({ kind, phase, starts_at: NOW + min * MIN, ends_at: NOW + min * MIN });
+  assert.equal(headlineText(h("rain", 120), "place:1", NOW), "Rain starting in 2 hours");
+  assert.equal(headlineText(h("storm", 90), "trip:1", NOW), "Thunderstorms along your route in 90 min");
+  assert.equal(headlineText(h("cloudy", 180), "place:1", NOW), "Heavy cloud cover in 3 hours");
+  assert.equal(headlineText(h("rain", 60, "ending"), "place:1", NOW), "Rain easing in 60 min");
 });
 
-test("three-hourly source covers each hour in its step", () => {
-  const s = { step_minutes: 180, hourly: [{ valid_at: 10800, x: 1 }] };
-  assert.equal(covering(s, 3600).x, 1);
-  assert.equal(covering(s, 10800).x, 1);
-  assert.equal(covering(s, 14400), null);
+test("numbers are rounded for reading", () => {
+  assert.equal(degrees(-3.4), "−3°");
+  assert.equal(degrees(null), "–");
+  assert.equal(duration(3 * 3600 + 120), "3 h 2 min");
+  assert.deepEqual([47, 320, 4210, 18400].map(distance), ["50 m", "300 m", "4.2 km", "18 km"]);
 });
 
-test("source table marks flagged cells", () => {
-  const series = [{ key: "open_meteo:icon", label: "ICON", step_minutes: 60, hourly: [
-    { valid_at: 3600, surface_pressure: 1009, precipitation: null },
-    { valid_at: 7200, surface_pressure: 1007 },
-  ] }];
-  const analysis = {
-    consensus: { hours: [{ valid_at: 3600 }, { valid_at: 7200 }] },
-    deltas: [{ series_key: "open_meteo:icon", signal: "pressure", valid_at: 7200, flagged: true }],
-  };
-  const { hours, rows } = sourceTable(series, analysis);
-  assert.deepEqual(hours, [3600, 7200]);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].label, "Pressure");
-  assert.deepEqual(rows[0].cells.map((c) => c.flagged), [false, true]);
+test("days are grouped and other days are named", () => {
+  assert.deepEqual(["0123456", "43210", "65", "20"].map(dayList), ["Every day", "Weekdays", "Weekends", "Mon, Wed"]);
+  assert.equal(when(NOW + 3600, "UTC", NOW).length, 5);
+  assert.match(when(NOW + 86400, "UTC", NOW), /^[A-Z][a-z]{2} \d\d:\d\d$/);
 });
