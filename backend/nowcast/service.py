@@ -21,7 +21,7 @@ from .engine.analysis import analyse_spot
 from .engine.events import reconcile
 from .engine.headline import place_headline
 from .engine.journey import Forecaster, Path, depart, departures, join, sample_indexes
-from .engine.outlook import outlooks
+from .engine.outlook import day_condition, outlooks
 from .engine.timeline import HOUR
 from .errors import NoRoute, NotFound, PlaceLimit
 from .geo import distance_km
@@ -29,7 +29,7 @@ from .live import LiveUpdates
 from .providers.base import TIMEOUT, SourceError
 from .providers.google import GoogleMaps
 from .providers.open_maps import OpenMaps
-from .providers.open_meteo import lookup_timezone
+from .providers.open_meteo import fetch_air, fetch_days, lookup_timezone
 from .schema import FinalAssessment, Series, Spot
 from .slm.facts import build_facts, chance_range
 from .slm.pipeline import Job, ModelPipeline
@@ -41,6 +41,7 @@ POLL_CHECK_SECONDS = 3
 TIMELINE_HOURS = 24
 MOVED_KM = 1  # smaller moves of the device do not change its weather
 SAME_PLACE_KM = 0.03
+DAYS_SECONDS = 3600  # the ten-day outlook changes slowly
 ROUTE_SECONDS = 900  # how long a computed road and its traffic stay good
 AGENT = "Nowcast/0.1 (local weather app)"  # public map services refuse anonymous clients
 
@@ -78,6 +79,7 @@ class NowcastService:
         self._tasks: list[asyncio.Task] = []
         self._points: dict[tuple, tuple[int, list[Series]]] = {}  # unsaved points' weather
         self._roads: dict[tuple, tuple[int, Path]] = {}
+        self._days: dict[tuple, tuple[int, dict]] = {}
         self._zones: dict[tuple, str] = {}
         for p in store.places():
             self.aggregator.seed(store.series(p["id"]))
@@ -257,7 +259,30 @@ class NowcastService:
         return {
             "timezone": await self._timezone(lat, lon),
             **_forecast(hours, place_headline(hours[:lead], series, now)),
+            "updated_at": max((s.fetched_at for s in series), default=now),
         }
+
+    async def days(self, lat: float, lon: float) -> dict:
+        """The next ten days and the air right now, for any point."""
+        now, key = self.now(), (round(lat, 2), round(lon, 2))
+        self._days = {k: v for k, v in self._days.items() if now - v[0] < DAYS_SECONDS}
+        if key not in self._days:
+            (timezone, rows), air = await asyncio.gather(
+                fetch_days(self.client, *key), self._air(*key)
+            )
+            for r in rows:
+                r["condition"] = day_condition(
+                    r.pop("code"), r["chance"], r["rain"], r.pop("cloud")
+                )
+            self._days[key] = (now, {"timezone": timezone, "days": rows, "air": air})
+        return self._days[key][1]
+
+    async def _air(self, lat: float, lon: float) -> int | None:
+        try:
+            return await fetch_air(self.client, lat, lon)
+        except SourceError as e:
+            log.warning("no air quality (%s)", e)
+            return None
 
     async def _road(self, stops: list[dict]) -> Path:
         key = tuple((round(s["lat"], 5), round(s["lon"], 5)) for s in stops)
@@ -365,7 +390,12 @@ class NowcastService:
         places = []
         for p in self.store.places():
             hours = self.watcher.hours(p["id"], TIMELINE_HOURS)
-            places.append(p | _forecast(hours, self.watcher.headline(p["id"], hours)))
+            fetched = max((s.fetched_at for s in self.store.series(p["id"])), default=None)
+            places.append(
+                p
+                | _forecast(hours, self.watcher.headline(p["id"], hours))
+                | {"updated_at": fetched}
+            )
         trips = [t | {"next_departure": self._next_departure(t)} for t in self.store.trips()]
         return {
             "now": self.now(),

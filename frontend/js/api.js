@@ -29,6 +29,7 @@ export const api = {
   resolve: (ref, session) => call(`/search/${encodeURIComponent(ref)}?${query({ session })}`),
   reverse: ({ lat, lon }) => call(`/reverse?${query({ lat, lon })}`),
   forecast: ({ lat, lon }) => call(`/forecast?${query({ lat, lon })}`),
+  days: ({ lat, lon }) => call(`/days?${query({ lat, lon })}`),
   here: (lat, lon) => call("/here", "PUT", { lat, lon }),
   addPlace: ({ name, lat, lon, role = "" }) => call("/places", "POST", { name, lat, lon, role }),
   editPlace: (id, name, role) => call(`/places/${id}`, "PATCH", { name, role }),

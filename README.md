@@ -1,6 +1,6 @@
 # Nowcast
 
-Weather for your places and the roads between them, on one dark map. Runs on your own computer.
+Weather for your places and the roads between them, with a map underneath. Runs on your own computer.
 
 ## Run
 
@@ -54,16 +54,19 @@ page is open. Google has no minute forecast or rain imagery for Japan and South 
 | Search and place names | Photon | Google |
 | Roads | OSRM's public demo server, no traffic | Google, with traffic |
 | Forecast | Open-Meteo | Google and Open-Meteo |
+| Ten days, sunrise, air quality | Open-Meteo | Open-Meteo |
 | Rain imagery | none | around your places and along the route |
 
 The places you search for, and your location if you allow it, go to the services in the column you use.
 
 ## Using it
 
-- **Where to?** finds a place. Moving the map renames the pin as you go. The star saves it.
+- The **home screen** shows one place: now, the hours ahead, ten days, chance of rain, trips and readings.
+  It follows your location unless you pick another under the list icon, where you can also search.
+- **Map Mode**, or the map icon, opens the map. The weather icon there brings you back.
+- **Where to?**, on the map, finds a place. Moving the map renames the pin as you go. The star saves it.
 - **Drag along the dots** to move through time. On a place that is the next 24 hours; on a route it is
   when you leave, and the road takes the colour of the weather you would meet.
-- **More** on a place shows wind, humidity, pressure and the rest.
 - **Save trip** repeats a route on chosen days, and warns you up to 4 hours before you leave.
 - **Alert me** watches a place during hours you choose.
 - **Start** gives turn-by-turn directions near the start of the route, and a step-through elsewhere.
@@ -116,6 +119,7 @@ Install [Ollama](https://ollama.com), run `ollama pull <name>` for each model, a
 
 In `frontend/js`, `views/` holds one file per panel, `map/` hides the two map engines behind one
 interface, and only `api.js` talks to the server. To change the look, see `frontend/STYLING.md`.
+The weather screen and the map are two modes of one page; `main.js` switches between them.
 API docs are at `/docs` while the app runs; `/api/status` shows each source and model for
 debugging (the page never does). Two people work on this repo: read `CLAUDE.md` first.
 

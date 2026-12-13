@@ -8,3 +8,6 @@
 @import "components/timeline.css";
 @import "components/route.css";
 @import "components/drive.css";
+@import "components/weather.css";
+@import "components/places.css";
+@import "transitions.css";

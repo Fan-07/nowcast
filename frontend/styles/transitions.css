@@ -1,0 +1,16 @@
+/* Between the weather and the map. Each piece rises 20px out of a 4px blur in 300ms, the next one
+   150ms later. Leaving runs the same fade backwards. js/main.js waits for these times. */
+@keyframes calm { from { opacity: 0.001; transform: translateY(20px); filter: blur(4px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
+
+[data-mode="map"] .weather, body:not([data-mode]) .weather__page { visibility: hidden; }
+[data-leaving] { pointer-events: none; }
+
+[data-leaving="weather"] .weather__page, [data-leaving="map"] :is(.map, .brand, .tools, .sheet, .headline-slot) { animation: calm 300ms var(--ease-calm) reverse both; }
+[data-arriving="weather"] .rise, [data-arriving="map"] :is(.map, .brand, .tools, .sheet, .headline-slot) { animation: calm 300ms var(--ease-calm) both; }
+[data-arriving="weather"] .places, [data-arriving="weather"] .weather__page > .panel { animation: calm 300ms var(--ease-calm) both; }
+[data-arriving="map"] .panel { animation: none; }
+
+[data-arriving="weather"] .hero__name, [data-arriving="map"] .brand { animation-delay: 150ms; }
+[data-arriving="weather"] .pill.rise, [data-arriving="map"] .tools { animation-delay: 300ms; }
+[data-arriving="weather"] .hero__range, [data-arriving="map"] .sheet { animation-delay: 450ms; }
+[data-arriving="weather"] .cards, [data-arriving="map"] .headline-slot { animation-delay: 600ms; }
