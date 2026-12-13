@@ -29,3 +29,16 @@ def generate_spots(lat: float, lon: float, km: float) -> list[dict]:
         ("West", lat, _wrap(lon - dlon)),
     ]
     return [{"name": n, "latitude": round(a, 5), "longitude": round(o, 5)} for n, a, o in points]
+
+
+_zones = None
+
+
+def timezone_at(lat: float, lon: float) -> str:
+    """The IANA timezone at a point, looked up offline. UTC where none is known."""
+    global _zones
+    if _zones is None:
+        from timezonefinder import TimezoneFinder
+
+        _zones = TimezoneFinder()
+    return _zones.timezone_at(lat=lat, lng=lon) or "UTC"

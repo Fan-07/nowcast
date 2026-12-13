@@ -33,12 +33,13 @@ from .engine.journey import (
 from .engine.outlook import day_condition, outlooks
 from .engine.timeline import HOUR
 from .errors import NoRoute, NotFound, PlaceLimit
-from .geo import distance_km
+from .geo import distance_km, timezone_at
 from .live import LiveUpdates
+from .providers import met_norway
 from .providers.base import TIMEOUT, SourceError
 from .providers.google import GoogleMaps
 from .providers.open_maps import OpenMaps
-from .providers.open_meteo import fetch_air, fetch_days, lookup_timezone
+from .providers.open_meteo import fetch_air, fetch_days
 from .routing.plan import Plans
 from .schema import FinalAssessment, Series, Spot
 from .slm.facts import build_facts, chance_range
@@ -146,7 +147,7 @@ class NowcastService:
     async def _timezone(self, lat: float, lon: float) -> str:
         key = (round(lat, 1), round(lon, 1))
         if key not in self._zones:
-            self._zones[key] = await lookup_timezone(self.client, lat, lon)
+            self._zones[key] = timezone_at(lat, lon)
         return self._zones[key]
 
     async def add_place(self, name: str, role: str, lat: float, lon: float) -> dict:
@@ -286,15 +287,22 @@ class NowcastService:
         now, key = self.now(), (round(lat, 2), round(lon, 2))
         self._days = {k: v for k, v in self._days.items() if now - v[0] < DAYS_SECONDS}
         if key not in self._days:
-            (timezone, rows), air = await asyncio.gather(
-                fetch_days(self.client, *key), self._air(*key)
-            )
+            (timezone, rows), air = await asyncio.gather(self._ten_days(*key, now), self._air(*key))
             for r in rows:
                 r["condition"] = day_condition(
                     r.pop("code"), r["chance"], r["rain"], r.pop("cloud")
                 )
             self._days[key] = (now, {"timezone": timezone, "days": rows, "air": air})
         return self._days[key][1]
+
+    async def _ten_days(self, lat: float, lon: float, now: int) -> tuple[str, list[dict]]:
+        """Open-Meteo, or MET Norway when Open-Meteo has no answer (it has a daily limit)."""
+        try:
+            return await fetch_days(self.client, lat, lon)
+        except SourceError as e:
+            log.warning("ten days from MET Norway instead (Open-Meteo: %s)", e)
+            timezone = await self._timezone(lat, lon)
+            return timezone, await met_norway.fetch_days(self.client, lat, lon, timezone, now)
 
     async def _air(self, lat: float, lon: float) -> int | None:
         try:

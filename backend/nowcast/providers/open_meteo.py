@@ -3,7 +3,7 @@
 import httpx
 
 from ..schema import Reading, Series, Spot
-from .base import current_from, get_json, num
+from .base import SourceError, current_from, get_json, num
 
 URL = "https://api.open-meteo.com/v1/forecast"
 AIR_URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
@@ -107,12 +107,19 @@ def parse(payload: dict | list, spots: list[Spot], models: list[str], now: int) 
 class OpenMeteo:
     name = "open_meteo"
 
+    # After "too many requests" (Open-Meteo's free daily limit), wait this long before asking
+    # again, so polling does not keep spending a quota that is already used up.
+    REST_SECONDS = 3600
+
     def __init__(self, models: list[str]):
         self.models = models
+        self.resting_until = 0
 
     async def fetch(self, client: httpx.AsyncClient, spots: list[Spot], now: int) -> list[Series]:
         if not spots:
             return []
+        if now < self.resting_until:
+            raise SourceError("over its request limit; resting")
         params = {
             "latitude": ",".join(f"{s.latitude:.4f}" for s in spots),
             "longitude": ",".join(f"{s.longitude:.4f}" for s in spots),
@@ -127,6 +134,8 @@ class OpenMeteo:
             "forecast_minutely_15": 24,
         }
         r = await client.get(URL, params=params)
+        if r.status_code == 429:
+            self.resting_until = now + self.REST_SECONDS
         r.raise_for_status()
         return parse(r.json(), spots, self.models, now)
 

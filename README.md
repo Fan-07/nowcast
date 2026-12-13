@@ -61,6 +61,9 @@ Sources
 | Qwen3 4B, Llama 3.2 3B, Phi-4-mini, Gemma 3 4B (via Ollama) | Local AI, optional | Second opinion on risk |
 | Google Weather, Maps, Places, Geocoding, Routes | API, optional (key) | Extra forecast, rain imagery, map, search, traffic |
 | WeatherAPI.com, OpenWeatherMap | API, optional (key) | Extra forecasts |
+| MET Norway Locationforecast (api.met.no) | API | Forecast without a key; takes over when Open-Meteo is over its daily limit |
+| timezonefinder | Library | Each place's timezone, looked up offline |
+| ipwho.is, ipapi.co | API | Rough location from your internet connection when the browser can't find you |
 | OSRM demo server, FOSSGIS OSRM | API | Car, bike and walking routes without a key |
 | Photon (Komoot) | API | Search and place names without a key |
 | MapLibre GL, OpenFreeMap, OpenStreetMap | Library and map data | The map without a key |
@@ -75,18 +78,61 @@ Limits
 - Phones need the https address to share location.
 
 Run
-NOTE: don't simply doubleclick the Index.html file, Run the commands that follow
 
+NOTE: don't just double-click `index.html`. Run the commands below.
 
-this has only 1 dependacny:
+You need Python 3.12 or newer. Install uv:
 ```sh
 pip install uv
 ```
 
-to run, do:
+Then run the app:
 ```sh
-uv run nowcast   # open http://localhost:8000
+uv run nowcast   # then open http://localhost:8000
 uv run pytest    # tests
 ```
 
-Optional keys and settings are in `.env.example`.
+If your terminal says `uv` is not recognized (common on Windows), use `python -m uv` instead:
+```sh
+python -m uv run nowcast
+```
+
+No `.env` file or keys are needed. Optional keys and settings are in `.env.example`.
+
+Troubleshooting
+
+**"Can't get that right now. Try again in a minute."**
+The app couldn't get weather. Open-Meteo, the main free source, allows a limited number of
+requests per day *per internet connection*, not per person. Many internet providers share one
+address between many customers, so the limit can run out even on your first try. The app then
+uses MET Norway on its own (see below). If that fails too:
+- wait until the next day, when Open-Meteo's limit resets, or
+- use another network, such as a phone hotspot, or
+- add a free key from weatherapi.com or openweathermap.org: copy `.env.example` to `.env`
+  and fill in `WEATHERAPI_KEY` or `OPENWEATHERMAP_KEY`.
+
+**"Finding you took too long."**
+The browser couldn't find your location. Windows PCs find their position mainly from nearby
+Wi-Fi networks, so a desktop on a cable often can't. The app then falls back to a rough
+location from your internet connection. For a precise one:
+- Windows **Settings → Privacy & security → Location**: turn it on, including desktop apps.
+- Turn Wi-Fi on, even if you're on a cable.
+- In the browser, click the icon left of the address and set **Location → Allow**.
+- Or search for your city in the app instead.
+- Phones only share location over HTTPS. Open `https://<computer-ip>:8443` and accept the
+  certificate warning the first time.
+
+When a free service is unavailable
+
+The app keeps working without keys:
+- **Weather:** Open-Meteo and MET Norway are both asked. If Open-Meteo hits its daily limit,
+  the app stops asking it for an hour and uses MET Norway alone, for the forecast and the
+  10-day view. Gusts, visibility and air quality are blank until Open-Meteo is back.
+  Outside the Nordic countries MET Norway gives no chance of rain, so 0% shows even when a
+  little rain is forecast.
+- **Location:** the page first asks for a precise position, then for a rough one, and as a
+  last resort estimates your town from your internet connection (ipwho.is, then ipapi.co).
+  Those services see your public IP address, as any website does; nothing else is sent.
+  It switches to a precise position if one arrives later.
+- **Timezones** are looked up offline, so they never depend on a web service. On Windows,
+  Python has no timezone data of its own, so the project installs `tzdata` there.
