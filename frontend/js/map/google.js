@@ -66,7 +66,8 @@ export async function createMap(box, { key, palette, onTap, onMove, padding }) {
   }
 
   const shown = new Map();
-  let lines = [], rain = null;
+  let lines = [], ghostLines = [], trafficLines = [], rain = null;
+  const path = (points) => points.map(([lat, lng]) => ({ lat, lng }));
   return {
     center,
     resize() {},
@@ -92,6 +93,15 @@ export async function createMap(box, { key, palette, onTap, onMove, padding }) {
           draw({ strokeWeight: 9, strokeColor: palette.land, zIndex: 2 }), draw({ strokeWeight: 5, zIndex: 3 }),
         ];
       });
+    },
+    ghosts(list) {
+      ghostLines.forEach((l) => l.setMap(null));
+      const dash = { path: "M 0,-1 0,1", strokeOpacity: 0.6, strokeColor: palette.ghost, scale: 3 };
+      ghostLines = list.map((points) => new Polyline({ map, path: path(points), strokeOpacity: 0, clickable: false, zIndex: 0, icons: [{ icon: dash, offset: "0", repeat: "12px" }] }));
+    },
+    traffic(stretches) {
+      trafficLines.forEach((l) => l.setMap(null));
+      trafficLines = stretches.map((t) => new Polyline({ map, path: path(t.points), strokeColor: palette.traffic[t.speed], strokeWeight: 3, clickable: false, zIndex: 4 }));
     },
     rain(mask) {
       map.overlayMapTypes.clear();

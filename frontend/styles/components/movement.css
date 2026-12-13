@@ -1,0 +1,72 @@
+/* Ways of travelling, the movement plan, traffic, and the location button. Lines are hairlines;
+   amber and crimson appear only where traffic or the weather turns against you. */
+
+/* Hairlines around every surface that floats on black */
+.card, .tile, .place-pill, .sheet, .drive__next, .drive__foot, .headline, .search-button { border: 1px solid var(--hairline); }
+.place-pill[data-on="true"] { border-color: var(--ink-soft); }
+
+/* Compact numbers: badges, times, travel times */
+.badge__weather, .mini-badge, .stops__time, .row__side, .drive__arrive, .drive__away { font-family: var(--font-mono); letter-spacing: -0.02em; }
+
+/* A row with an X beside it */
+.row-line { display: flex; align-items: center; gap: var(--space-1); }
+.row-line > .row { flex: 1; min-width: 0; }
+.row-line > .icon-button { color: var(--ink-soft); }
+
+.mini-badge { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); padding: 0.1875rem var(--space-2) 0.1875rem var(--space-1); border: 1px solid var(--hairline); border-radius: var(--radius-control); font-size: var(--size-s); font-weight: 500; }
+.mini-badge .icon { width: 1.125rem; height: 1.125rem; }
+
+/* Stops, with when you are there and the weather then */
+.stops { background: none; border: 1px solid var(--hairline); }
+.stops__stop { gap: var(--space-2); padding-right: var(--space-1); }
+.stops__stop + .stops__stop { border-top-color: var(--hairline); }
+.stops__stop .mini-badge:last-child { margin-right: var(--space-3); }
+.stops__name { display: grid; align-content: center; color: var(--ink); }
+.stops__time { color: var(--ink-soft); font-size: var(--size-s); }
+
+/* Car, Cycle, Walk */
+.modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
+.mode { display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding: var(--space-3) var(--space-2); background: none; border: 1px solid var(--hairline); border-radius: var(--radius-input); text-align: start; transition: background 120ms, border-color 120ms; }
+.mode:hover:enabled { background: var(--surface-raised); }
+.mode[aria-checked="true"] { background: var(--surface-raised); border-color: var(--ink); }
+.mode:disabled { opacity: 0.45; cursor: default; }
+.mode__name { display: flex; align-items: center; gap: var(--space-1); color: var(--ink-soft); font-size: var(--size-s); font-weight: 500; }
+.mode__name .icon { width: 1.125rem; height: 1.125rem; }
+.mode__eta { font-size: var(--size-m); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; line-height: 1.25; }
+.mode__detail { color: var(--ink-soft); font-size: var(--size-s); }
+.mode__weather { display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; color: var(--weather, var(--ink-soft)); font-size: var(--size-s); white-space: nowrap; }
+.mode__weather .icon { flex: none; width: 1rem; height: 1rem; }
+
+.traffic-line { display: flex; align-items: center; gap: var(--space-2); color: var(--signal-amber); font-weight: var(--weight-strong); }
+.traffic-line .icon { width: 1.25rem; height: 1.25rem; }
+
+/* The movement plan */
+.card--plan .stops { margin-bottom: var(--space-4); }
+.plan__name { margin: calc(-1 * var(--space-2)) 0 var(--space-3); color: var(--ink-soft); }
+.chip { padding: 0.125rem var(--space-2); border: 1px solid var(--hairline); border-radius: var(--radius-control); color: var(--ink-soft); font-size: var(--size-s); }
+.button--end { background: var(--ink); color: var(--ink-inverse); }
+.button--end:hover { background: var(--ink-soft); }
+.drive__summary { flex-wrap: wrap; }
+.drive__summary .button--end { flex: 1 0 100%; }
+
+/* Traffic on the map: a marker that opens a short note */
+.hazard { position: relative; display: grid; place-items: center; width: 2rem; height: 2rem; padding: 0; background: var(--ground); border: 1.5px solid var(--signal-amber); border-radius: 50%; color: var(--signal-amber); box-shadow: var(--shadow); }
+.hazard[data-speed="jam"] { border-color: var(--signal-crimson); color: var(--signal-crimson); }
+.hazard .icon { width: 1.125rem; height: 1.125rem; }
+.hazard__note { position: absolute; bottom: calc(100% + var(--space-2)); left: 50%; translate: -50% 0; display: none; gap: 0.125rem; width: max-content; max-width: 14rem; padding: var(--space-2) var(--space-3); background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius-input); color: var(--ink-soft); font: 500 var(--size-s)/1.35 var(--font-body); text-align: start; white-space: normal; }
+.hazard__note strong { color: var(--ink); font-size: var(--size-m); }
+.hazard[aria-expanded="true"] { z-index: 1; }
+.hazard[aria-expanded="true"] .hazard__note { display: grid; }
+
+/* The location button: asking, following, or blocked */
+[data-locate][data-state="asking"] .icon { animation: asking 800ms ease-in-out infinite alternate; }
+[data-locate][data-state="on"] .icon circle { fill: currentColor; }
+[data-locate][data-state="blocked"] .icon, [data-locate][data-state="failed"] .icon { opacity: 0.5; }
+@keyframes asking { to { opacity: 0.3; scale: 0.85; } }
+
+/* The temperature curve under the hourly forecast */
+.hour__graph { width: 100%; height: 2.5rem; margin-top: calc(-1 * var(--space-1)); overflow: visible; }
+.hour__graph path { fill: none; stroke: var(--ink-soft); stroke-width: 2; }
+.hour__graph circle { fill: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) { [data-locate][data-state="asking"] .icon { animation: none; opacity: 0.5; } }

@@ -1,8 +1,10 @@
-"""Place search (Photon) and roads (OSRM) from OpenStreetMap data. Needs no key."""
+"""Place search (Photon) and roads (OSRM) from OpenStreetMap data. Needs no key.
+
+The main OSRM demo server only knows cars, so bikes and walking use the FOSSGIS servers."""
 
 import httpx
 
-from ..engine.journey import Step
+from ..engine.journey import Road, Step
 from ..errors import NoRoute
 from .base import SourceError, get_json
 
@@ -15,9 +17,16 @@ def _describe(p: dict) -> tuple[str, str]:
     return (parts[0] if parts else "", ", ".join(parts[1:4]))
 
 
+BIKE = "https://routing.openstreetmap.de/routed-bike"
+FOOT = "https://routing.openstreetmap.de/routed-foot"
+
+
 class OpenMaps:
-    def __init__(self, photon: str, osrm: str, client: httpx.AsyncClient):
-        self.photon, self.osrm, self.client = photon, osrm, client
+    def __init__(
+        self, photon: str, osrm: str, client: httpx.AsyncClient, bike: str = BIKE, foot: str = FOOT
+    ):
+        self.photon, self.client = photon, client
+        self.routers = {"drive": osrm, "bicycle": bike, "walk": foot}
 
     async def search(self, q: str, near: tuple[float, float] | None, session: str) -> list[dict]:
         params: dict = {"q": q, "limit": 6, "lang": "en"}
@@ -48,12 +57,12 @@ class OpenMaps:
                 return {"name": name, "detail": detail, "area": area}
         return None
 
-    async def route(self, stops: list[dict]) -> list[list[Step]]:
+    async def route(self, stops: list[dict], mode: str = "drive") -> Road:
         where = ";".join(f"{s['lon']},{s['lat']}" for s in stops)
         try:
             body = await get_json(
                 self.client,
-                f"{self.osrm}/route/v1/driving/{where}",
+                f"{self.routers[mode]}/route/v1/driving/{where}",
                 {"overview": "false", "steps": "true", "geometries": "geojson"},
             )
         except SourceError as e:
@@ -62,7 +71,7 @@ class OpenMaps:
             raise
         if not body.get("routes"):
             raise NoRoute
-        return [[_step(s) for s in leg["steps"]] for leg in body["routes"][0]["legs"]]
+        return Road([[_step(s) for s in leg["steps"]] for leg in body["routes"][0]["legs"]])
 
 
 def _step(s: dict) -> Step:

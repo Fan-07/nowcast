@@ -1,6 +1,6 @@
 // Small pieces every panel shares.
 import { h } from "../dom.js";
-import { DAY_NAMES, headlineText } from "../format.js";
+import { DAY_NAMES, conditionName, degrees, headlineText } from "../format.js";
 import { icon } from "../icons.js";
 
 export const iconButton = (name, label, onclick, extra = {}) =>
@@ -11,9 +11,23 @@ export const button = (text, onclick, primary) =>
 export const panelHead = (title, onBack, ...actions) =>
   h("header", { class: "panel-head" }, onBack && iconButton("back", "Back", onBack), h("h1", { class: "panel-head__title" }, title), actions);
 
-/** One saved thing: an icon, two lines of text and something on the right. */
-export const row = ({ key, glyph, title, detail, side, onclick }) =>
-  h("button", { class: "row", type: "button", "data-focus": key, onclick }, icon(glyph), h("span", { class: "row__text" }, h("span", { class: "row__title" }, title), detail && h("span", { class: "row__detail" }, detail)), side && h("span", { class: "row__side" }, side));
+/** One saved thing: an icon, two lines of text and something on the right. With `onRemove`, an
+ * X beside it takes it away at once. */
+export function row({ key, glyph, title, detail, side, onclick, onRemove }) {
+  const open = h("button", { class: "row", type: "button", "data-focus": key, onclick }, icon(glyph), h("span", { class: "row__text" }, h("span", { class: "row__title" }, title), detail && h("span", { class: "row__detail" }, detail)), side && h("span", { class: "row__side" }, side));
+  return onRemove ? h("div", { class: "row-line" }, open, iconButton("close", `Remove ${title}`, onRemove, { "data-focus": `x${key}` })) : open;
+}
+
+/** A condition icon and a temperature, like "☁ 16°". Nothing at all when the weather is unknown. */
+export const miniBadge = (w) =>
+  w && h("span", { class: "mini-badge", "data-condition": w.condition, "aria-label": `${conditionName(w.condition, w.is_day)}, ${degrees(w.temperature)}` }, icon(w.condition, { isDay: w.is_day }), h("span", { "aria-hidden": "true" }, degrees(w.temperature)));
+
+/** One stop of a route or plan: its name, when you are there, its weather, and an X. */
+export const stopRow = ({ key, name, time, weather, onclick, onRemove }) =>
+  h("li", { class: "stops__stop" },
+    h(onclick ? "button" : "span", { class: "stops__name", type: onclick && "button", "data-focus": key, onclick }, h("span", { class: "row__title" }, name), time && h("span", { class: "stops__time" }, time)),
+    miniBadge(weather),
+    onRemove && iconButton("close", `Remove ${name}`, onRemove, { "data-focus": `x${key}` }));
 
 export const headlineLine = (headline, subject) =>
   headline && h("p", { class: "headline-line", "data-condition": headline.kind }, icon(headline.kind), headlineText(headline, subject));

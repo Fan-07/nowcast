@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 import httpx
 
-from ..engine.journey import Step
+from ..engine.journey import Road, Step, Traffic
 from ..errors import NoRoute
 from ..schema import Reading, Series, Spot
 from .base import SourceError, get_json
@@ -16,6 +16,8 @@ from .base import SourceError, get_json
 WEATHER = "https://weather.googleapis.com/v1"
 PLACES = "https://places.googleapis.com/v1"
 ROUTES = "https://routes.googleapis.com/directions/v2:computeRoutes"
+TRAVEL_MODES = {"drive": "DRIVE", "bicycle": "BICYCLE", "walk": "WALK"}
+SPEEDS = {"SLOW": "slow", "TRAFFIC_JAM": "jam"}
 GEOCODE = "https://maps.googleapis.com/maps/api/geocode/json"
 HOUR, QUARTER = 3600, 900
 TILE_LEAD_SECONDS = 6 * HOUR
@@ -239,7 +241,7 @@ class GoogleMaps:
                 return {"name": name, "detail": detail, "area": _area(r) or name}
         return None
 
-    async def route(self, stops: list[dict]) -> list[list[Step]]:
+    async def route(self, stops: list[dict], mode: str = "drive") -> Road:
         def waypoint(s):
             return {"location": {"latLng": {"latitude": s["lat"], "longitude": s["lon"]}}}
 
@@ -247,8 +249,7 @@ class GoogleMaps:
             "origin": waypoint(stops[0]),
             "destination": waypoint(stops[-1]),
             "intermediates": [waypoint(s) for s in stops[1:-1]],
-            "travelMode": "DRIVE",
-            "routingPreference": "TRAFFIC_AWARE",
+            "travelMode": TRAVEL_MODES[mode],
             "polylineEncoding": "GEO_JSON_LINESTRING",
             "languageCode": "en",
             "units": "METRIC",
@@ -256,12 +257,25 @@ class GoogleMaps:
         fields = (
             "routes.legs.duration,routes.legs.steps.staticDuration,"
             "routes.legs.steps.distanceMeters,routes.legs.steps.polyline,"
-            "routes.legs.steps.navigationInstruction"
+            "routes.legs.steps.navigationInstruction,routes.warnings"
         )
+        if mode == "drive":
+            body |= {"routingPreference": "TRAFFIC_AWARE_OPTIMAL",
+                     "extraComputations": ["TRAFFIC_ON_POLYLINE"]}  # fmt: skip
+            fields += (
+                ",routes.duration,routes.staticDuration,routes.polyline,"
+                "routes.travelAdvisory.speedReadingIntervals"
+            )
         found = await get_json(self.client, ROUTES, headers=self._headers(fields), body=body)
         if not found.get("routes"):
             raise NoRoute
-        return [_leg(leg) for leg in found["routes"][0]["legs"]]
+        route = found["routes"][0]
+        return Road(
+            legs=[_leg(leg) for leg in route["legs"]],
+            traffic=_traffic(route),
+            warnings=route.get("warnings") or [],
+            delay=max(0, _seconds(route.get("duration")) - _seconds(route.get("staticDuration"))),
+        )
 
     async def rain_tile(self, z: int, x: int, y: int, at: int, now: int) -> bytes:
         params = {}
@@ -277,6 +291,19 @@ class GoogleMaps:
         if r.is_error:
             raise SourceError(f"HTTP {r.status_code}")
         return r.content
+
+
+def _traffic(route: dict) -> list[Traffic]:
+    """Only the stretches slower than usual. An interval's start is left out when it is 0."""
+    line = _dig(route, "polyline", "geoJsonLinestring", "coordinates") or []
+    intervals = _dig(route, "travelAdvisory", "speedReadingIntervals") or []
+    out = []
+    for i in intervals:
+        speed = SPEEDS.get(i.get("speed", ""))
+        start, end = i.get("startPolylinePointIndex", 0), i.get("endPolylinePointIndex", 0)
+        if speed and end > start:
+            out.append(Traffic(speed, [(lat, lon) for lon, lat in line[start : end + 1]]))
+    return out
 
 
 def _area(result: dict) -> str | None:

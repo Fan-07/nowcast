@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { arrow, atMetres, locate, nextStep, stopsAhead, stretches, weatherAhead } from "../js/nav.js";
+import { arrow, hazards, lineMetres, stopWeather, atMetres, locate, nextStep, stopsAhead, stretches, weatherAhead } from "../js/nav.js";
 
 const KM = 1 / 111.195;
 /** 10 km north, one point per km, 60 km/h; weather samples every 5 km. */
@@ -62,4 +62,25 @@ test("the road is split where its weather turns, with no gaps", () => {
 test("both services' manoeuvre names find an arrow", () => {
   assert.deepEqual(["TURN_LEFT", "turn_slight_right", "ramp_right", "sharp_left", "uturn", "destination", "depart", "roundabout_left"].map(arrow),
     ["turn-left", "slight-right", "slight-right", "turn-left", "uturn", "pin", "straight", "roundabout"]);
+});
+
+test("each stop gets the weather met on arrival", () => {
+  const route = { stops: [0, 2], samples: [0, 1, 2], seconds: [0, 300, 900] };
+  const sample = (condition) => ({ condition, temperature: 20, is_day: true, badge: true });
+  const departure = { at: 1000, samples: [sample("clear"), sample("rain"), sample("storm")] };
+  assert.deepEqual(stopWeather(route, departure).map((s) => [s.at, s.condition]), [[1000, "clear"], [1900, "storm"]]);
+  assert.deepEqual(stopWeather(route, undefined), []);
+});
+
+test("only jams and long slow stretches get a marker, named after their road", () => {
+  const line = (n) => Array.from({ length: n + 1 }, (_, k) => [48.85 + k * 0.001, 2.35]); // about 111 m apart
+  const route = {
+    points: line(20), metres: line(20).map((_, k) => k * 111), seconds: line(20).map((_, k) => k * 10), stops: [0, 20],
+    steps: [{ index: 0, instruction: "Head north on Rue Lepic" }, { index: 10, instruction: "Turn left onto Avenue Foch toward Étoile" }],
+    traffic: [{ speed: "slow", points: line(2) }, { speed: "jam", points: line(20).slice(12, 15) }, { speed: "slow", points: line(20).slice(0, 8) }],
+  };
+  assert.ok(Math.abs(lineMetres(line(2)) - 222) < 2);
+  const found = hazards(route);
+  assert.deepEqual(found.map((x) => [x.speed, x.road]), [["jam", "Avenue Foch"], ["slow", "Rue Lepic"]]);
+  assert.ok(found[0].lat > 48.862 && found[0].lat < 48.865);
 });

@@ -20,7 +20,7 @@ test("headlines are plain sentences", () => {
 test("numbers are rounded for reading", () => {
   assert.equal(degrees(-3.4), "−3°");
   assert.equal(degrees(null), "–");
-  assert.equal(duration(3 * 3600 + 120), "3 h 2 min");
+  assert.equal(duration(3 * 3600 + 120), "3 hr 2 min");
   assert.deepEqual([47, 320, 4210, 18400].map(distance), ["50 m", "300 m", "4.2 km", "18 km"]);
 });
 
