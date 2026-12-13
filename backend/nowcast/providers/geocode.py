@@ -18,6 +18,7 @@ async def search(client: httpx.AsyncClient, query: str, count: int = 8) -> list[
             name=p["name"],
             country=p.get("country", ""),
             admin1=p.get("admin1", ""),
+            timezone=p.get("timezone", ""),
             latitude=p["latitude"],
             longitude=p["longitude"],
         )

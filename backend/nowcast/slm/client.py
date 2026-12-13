@@ -101,6 +101,21 @@ async def ask_one(
         return run(False, type(e).__name__)
 
 
+async def installed(client: httpx.AsyncClient, url: str) -> list[str] | None:
+    """Names of the models Ollama has pulled, or None when Ollama cannot be reached."""
+    try:
+        r = await client.get(f"{url}/api/tags", timeout=3)
+        r.raise_for_status()
+        return [m["name"] for m in r.json().get("models", [])]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return None
+
+
+def is_installed(name: str, available: list[str]) -> bool:
+    """Ollama lists untagged pulls as name:latest."""
+    return name in available or f"{name}:latest" in available
+
+
 async def ask_all(
     client: httpx.AsyncClient, url: str, models: list[OllamaModel], facts: dict, timeout: float
 ) -> list[ModelRun]:

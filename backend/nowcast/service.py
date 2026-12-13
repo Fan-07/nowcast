@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from .aggregator import Aggregator, build_providers
 from .config import Settings
@@ -40,6 +40,8 @@ class NowcastService:
         self._wake = asyncio.Event()
         self._lock = asyncio.Lock()
         self._tasks: list[asyncio.Task] = []
+        # Called with the current time after every refresh and every model result.
+        self.listeners: list[Callable[[int], Awaitable[None]]] = []
         if city := store.current_city():
             for spot in store.spots(city.id):
                 self.aggregator.seed(store.series(spot.id))
@@ -92,6 +94,15 @@ class NowcastService:
                 self.store.save_series(series)
                 self._analyse(spot, series, now)
             self.last_refresh, self.last_error = now, None
+        await self.pipeline.probe()
+        await self._notify(now)
+
+    async def _notify(self, now: int) -> None:
+        for listener in self.listeners:
+            try:
+                await listener(now)
+            except Exception:
+                log.exception("listener failed")
 
     def _analyse(self, spot: Spot, series: list, now: int) -> None:
         analysis = analyse_spot(spot.id, series, now, self.cfg)
@@ -124,3 +135,4 @@ class NowcastService:
 
     async def _on_model_result(self, job: Job, final: FinalAssessment) -> None:
         self.store.save_assessment(job.spot_id, final)
+        await self._notify(int(self.clock()))

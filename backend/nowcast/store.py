@@ -12,8 +12,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cities (
     id INTEGER PRIMARY KEY, name TEXT NOT NULL, country TEXT NOT NULL DEFAULT '',
-    admin1 TEXT NOT NULL DEFAULT '', latitude REAL NOT NULL, longitude REAL NOT NULL,
-    created_at INTEGER NOT NULL
+    admin1 TEXT NOT NULL DEFAULT '', timezone TEXT NOT NULL DEFAULT '',
+    latitude REAL NOT NULL, longitude REAL NOT NULL, created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS spots (
     id INTEGER PRIMARY KEY, city_id INTEGER NOT NULL REFERENCES cities(id) ON DELETE CASCADE,
@@ -47,10 +47,28 @@ class Store:
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA journal_mode = WAL")
         self.db.executescript(SCHEMA)
+        self._migrate()
         self.lock = threading.Lock()
+
+    def _migrate(self) -> None:
+        columns = {r["name"] for r in self.db.execute("PRAGMA table_info(cities)")}
+        if "timezone" not in columns:
+            with self.db:
+                self.db.execute("ALTER TABLE cities ADD COLUMN timezone TEXT NOT NULL DEFAULT ''")
 
     def close(self) -> None:
         self.db.close()
+
+    def execute(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
+        """For feature modules that keep their own tables on this connection."""
+        return self._run(sql, args)
+
+    def query(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
+        return self._all(sql, args)
+
+    def create_tables(self, script: str) -> None:
+        with self.lock, self.db:
+            self.db.executescript(script)
 
     def _run(self, sql: str, args: tuple = ()) -> sqlite3.Cursor:
         with self.lock, self.db:
@@ -66,7 +84,7 @@ class Store:
         return [
             City(**dict(r))
             for r in self._all(
-                "SELECT id, name, country, admin1, latitude, longitude FROM cities ORDER BY id"
+                "SELECT id, name, country, admin1, timezone, latitude, longitude FROM cities ORDER BY id"
             )
         ]
 
@@ -89,15 +107,18 @@ class Store:
         )
         if existing:
             city_id = existing.id
+            if choice.timezone and not existing.timezone:
+                self._run("UPDATE cities SET timezone = ? WHERE id = ?", (choice.timezone, city_id))
         else:
             with self.lock, self.db:
                 city_id = self.db.execute(
-                    "INSERT INTO cities (name, country, admin1, latitude, longitude, created_at)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO cities (name, country, admin1, timezone, latitude, longitude, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         choice.name,
                         choice.country,
                         choice.admin1,
+                        choice.timezone,
                         choice.latitude,
                         choice.longitude,
                         int(time.time()),

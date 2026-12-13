@@ -60,6 +60,7 @@ class City(BaseModel):
     name: str
     country: str = ""
     admin1: str = ""
+    timezone: str = ""  # IANA name; empty for cities saved before time zones were stored
     latitude: float
     longitude: float
 
@@ -68,6 +69,7 @@ class CityChoice(BaseModel):
     name: str = Field(min_length=1)
     country: str = ""
     admin1: str = ""
+    timezone: str = ""
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
 
@@ -173,6 +175,12 @@ class Assessment(BaseModel):
     actionable_summary: str = Field(min_length=1)
 
 
+class HourRisk(BaseModel):
+    valid_at: int  # the hour ending here
+    lead_minutes: int
+    level: RiskLevel  # the rules' level for this hour, all sources combined
+
+
 class SpotAnalysis(BaseModel):
     spot_id: int
     computed_at: int
@@ -182,6 +190,7 @@ class SpotAnalysis(BaseModel):
     conflicts: list[Conflict] = []
     shifts: list[ShiftDetected] = []
     rules: Assessment | None = None
+    hourly_risk: list[HourRisk] = []
 
 
 # --- Local models ----------------------------------------------------------------------------

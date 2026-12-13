@@ -9,6 +9,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import ROOT, load_engine_config, load_settings
+from .plan.api import plan_router
+from .plan.hub import Hub
+from .plan.service import PlanService
 from .providers import geocode
 from .providers.base import TIMEOUT
 from .schema import City, CityChoice, PinRequest, ShiftDetected, Spot
@@ -27,6 +30,11 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
 
     app = FastAPI(title="Nowcast", lifespan=lifespan)
     store = service.store
+    hub = Hub()
+    plans = PlanService(store, hub, service.cfg, service.clock)
+    service.listeners.append(plans.evaluate)
+    app.state.plans = plans
+    app.include_router(plan_router(plans, hub))
 
     def current() -> City:
         city = store.current_city()
@@ -117,10 +125,11 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     def events(status: str | None = None, limit: int = 50) -> list[ShiftDetected]:
         return store.events(status=status, limit=min(max(limit, 1), 500))
 
-    @app.post("/api/refresh", status_code=202)
-    def refresh() -> dict:
-        service.request_refresh()
-        return {"queued": True}
+    @app.post("/api/refresh")
+    async def refresh() -> dict:
+        """Fetches every source now and returns once the engine has run."""
+        await service.refresh()
+        return {"last_refresh": service.last_refresh}
 
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
