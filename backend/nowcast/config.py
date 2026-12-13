@@ -34,7 +34,8 @@ class Settings:
     ollama_timeout_seconds: float = 90
     host: str = "0.0.0.0"  # every network interface, so phones on the same Wi-Fi can open it
     port: int = 8000
-    cert_file: str = ""  # both set: serve HTTPS, which browsers need for location and alerts
+    https_port: int = 8443  # 0 turns HTTPS off. Phones need it for location and notifications.
+    cert_file: str = ""  # empty: a self-signed certificate is made in data/ when openssl exists
     key_file: str = ""
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
@@ -77,6 +78,7 @@ def load_settings() -> Settings:
         ollama_timeout_seconds=float(env("OLLAMA_TIMEOUT_SECONDS", "") or 90),
         host=env("NOWCAST_HOST", "").strip() or "0.0.0.0",
         port=int(env("NOWCAST_PORT", "") or 8000),
+        https_port=int(env("NOWCAST_HTTPS_PORT", "") or 8443),
         cert_file=env("NOWCAST_CERT", "").strip(),
         key_file=env("NOWCAST_KEY", "").strip(),
     )

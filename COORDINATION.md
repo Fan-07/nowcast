@@ -32,7 +32,8 @@ apply. The rules are in `CLAUDE.md`.
 
 ### Heads-up / possible conflicts
 - 2026-12-13: The app now listens on the whole network by default (`NOWCAST_HOST=0.0.0.0`),
-  with optional HTTPS through `NOWCAST_CERT` and `NOWCAST_KEY`. There are no accounts, so any
+  and also serves HTTPS on port 8443 with a self-signed certificate it makes in `data/`
+  (or `NOWCAST_CERT` and `NOWCAST_KEY`). There are no accounts, so any
   endpoint you add is reachable by anyone on the same Wi-Fi.
 - 2026-12-13: **Breaking, on `nowcast/map-redesign`.** Shared files were rewritten:
   - `store.py`: the cities, spots and plan tables are gone. Places, trips, watches and alerts
