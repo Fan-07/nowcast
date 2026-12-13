@@ -1,0 +1,67 @@
+# Every threshold the deterministic engine uses. Restart the app after editing.
+
+[window]
+lead_hours = 4              # how far ahead to look
+max_age_hours = 3           # ignore a source whose last good fetch is older than this
+
+# A signal is flagged when it changes by `change` over `window_hours`.
+# Negative = a fall, positive = a rise. 1 h and 2 h changes are always both computed.
+[signals.pressure]
+window_hours = 2
+change = -2.0               # hPa
+
+[signals.rain]
+window_hours = 1
+change = 1.0                # mm/h
+
+[signals.rain_chance]
+window_hours = 2
+change = 30.0               # percentage points
+
+[signals.gusts]
+window_hours = 1
+change = 20.0               # km/h
+
+[signals.cape]
+window_hours = 2
+change = 500.0              # J/kg
+
+# Consensus: each component's agreement is 100 % when sources match and 0 % when their
+# average pairwise difference reaches `full_disagreement`. Weights are relative.
+[consensus.rain_chance]
+weight = 35
+full_disagreement = 50.0    # percentage points
+[consensus.rain]
+weight = 25
+full_disagreement = 2.0     # mm/h
+[consensus.gusts]
+weight = 15
+full_disagreement = 25.0    # km/h
+[consensus.pressure_change]
+weight = 15
+full_disagreement = 2.0     # hPa over 2 h
+[consensus.temperature]
+weight = 10
+full_disagreement = 5.0     # degrees C
+
+# A conflict is listed when one source is at or above `high` while another is at or below `low`.
+[conflicts.rain_chance]
+high = 50.0
+low = 20.0
+[conflicts.rain]
+high = 0.5
+low = 0.05
+[conflicts.gusts]           # compared by gap, not by level
+gap = 25.0
+
+# Deterministic risk levels, per source and hour. Any one condition is enough.
+[risk.watch]
+rain = 0.5
+rain_chance = 50.0
+gusts = 45.0
+[risk.warning]
+rain = 5.0
+gusts = 65.0
+[risk.severe]
+rain = 15.0
+gusts = 90.0
