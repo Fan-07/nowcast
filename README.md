@@ -14,6 +14,7 @@ Team 17, built for a pre-hackathon.
 | Sugyan Dhakal | Researcher | prompting assistance and UI/UX pioneer  | 
 | Tanushree Oli | Pitcher and presenter | study, background and pitching research |
 | Prabhav Kuikel | Coder | coded, debugged, and pushed the main project through |
+
 but everybody did have fun tho
 
 What it does
