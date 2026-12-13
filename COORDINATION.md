@@ -9,8 +9,9 @@ apply. The rules are in `CLAUDE.md`.
 ## Nowcast, directions and geopositional data (Fan-07)
 
 ### Working on now
-- 2026-12-13: Branch `nowcast/routes-and-location`: car, bike and walking routes, Google traffic
-  on the route, the movement plan, and a reliable location button.
+- 2026-12-13: Branch `nowcast/route-steps-and-arrival`: stepping along routes, dragging between
+  places for a route, an arrival message, the dot font across the weather screen, and asking for
+  location when the page opens. Page only; no API changes.
 
 ### Changed recently (things the other side may use)
 - 2026-12-13, on `nowcast/map-redesign`:

@@ -74,12 +74,14 @@ The places you search for, and your location if you allow it, go to the services
   takes a stop out, and **End Movement Plan** stops it. It stays on after a reload until you end it.
 - **Save trip** repeats a route on chosen days, by car, bike or on foot, and warns you up to 4 hours
   before you leave. Saved trips and places show their weather, and an X deletes one.
-- **The location button** asks your browser the first time, then keeps following you while the page is
-  open. If location is blocked, it says how to allow it and shows your last place instead. Phones need
+- **Your location** is asked for when the page opens and with the location button, then followed while
+  the page is open. Until this visit finds you, the place shown is labelled "Last known location". If location is blocked, it says how to allow it and shows your last place instead. Phones need
   the https address for this.
 - **Alert me** watches a place during hours you choose.
-- **Directions**, in a movement plan, gives turn-by-turn near the start of the route, and a
-  step-through elsewhere.
+- **Drag from one place to another** on the map for the route between them. Your own dot counts too.
+- **The arrows under a route** move the map along it, one direction at a time; the X shows all of it.
+- **Directions**, in a movement plan, gives turn-by-turn near the start of the route. Its arrows step
+  through it anywhere; **Follow me** goes back to following you. Arriving says so.
 
 Alerts need the page open; a background tab is fine. **Send a test alert**, under the bell, checks that
 they reach you.

@@ -69,6 +69,7 @@
   --size-figure: 2.25rem;
   --weight-strong: 600;
   --weight-dots: 900;
+  --weight-dots-text: 700; /* dots stay legible in running text from about here */
 
   /* Space and shape */
   --space-1: 0.25rem;
