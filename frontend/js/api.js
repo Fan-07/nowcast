@@ -1,46 +1,46 @@
-// The only file that talks to the server.
-
-async function request(method, path, body) {
-  const res = await fetch(path, {
-    method,
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) {
-    let detail = res.statusText;
-    try { detail = (await res.json()).detail ?? detail; } catch { /* not JSON */ }
-    throw new Error(typeof detail === "string" ? detail : `Request failed (${res.status})`);
+// The only file that talks to the backend.
+async function call(path, method = "GET", body) {
+  let response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Nowcast isn't running. Start it again, then reload.");
   }
-  return res.status === 204 ? null : res.json();
+  if (response.status === 204) return null;
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = data?.detail;
+    throw new Error(typeof detail === "string" ? detail : "That didn't work. Check what you entered.");
+  }
+  return data;
 }
 
-export const api = {
-  status: () => request("GET", "/api/status"),
-  searchCities: (q) => request("GET", `/api/cities/search?q=${encodeURIComponent(q)}`),
-  cities: () => request("GET", "/api/cities"),
-  city: () => request("GET", "/api/city"),
-  selectCity: (choice) => request("PUT", "/api/city", choice),
-  addPin: (pin) => request("POST", "/api/spots", pin),
-  deleteSpot: (id) => request("DELETE", `/api/spots/${id}`),
-  overview: () => request("GET", "/api/overview"),
-  spot: (id) => request("GET", `/api/spots/${id}`),
-  refresh: () => request("POST", "/api/refresh"),
+const query = (values) => new URLSearchParams(Object.entries(values).filter(([, v]) => v != null && v !== "")).toString();
+const stopsOf = (stops) => stops.map(({ name, lat, lon }) => ({ name, lat, lon }));
 
-  // Movement plan and alerts
-  plan: () => request("GET", "/api/plan"),
-  addStop: (stop) => request("POST", "/api/plan/stops", stop),
-  editStop: (id, stop) => request("PUT", `/api/plan/stops/${id}`, stop),
-  deleteStop: (id) => request("DELETE", `/api/plan/stops/${id}`),
-  simulateShift: () => request("POST", "/api/plan/simulate"),
-  alerts: () => request("GET", "/api/alerts"),
-  dismissAlert: (id) => request("POST", `/api/alerts/${id}/dismiss`),
-  /** Live alerts and update notices. Returns a function that closes the stream. */
-  subscribe({ onAlert, onUpdate, onOpen, onError }) {
-    const source = new EventSource("/api/alerts/stream");
-    source.addEventListener("alert", (e) => onAlert(JSON.parse(e.data)));
-    source.addEventListener("update", (e) => onUpdate(JSON.parse(e.data)));
-    source.addEventListener("open", () => onOpen?.());
-    source.addEventListener("error", () => onError?.());
-    return () => source.close();
-  },
+export const api = {
+  config: () => call("/config"),
+  state: () => call("/state"),
+  search: (q, near, session) => call(`/search?${query({ q, lat: near?.lat, lon: near?.lon, session })}`),
+  resolve: (ref, session) => call(`/search/${encodeURIComponent(ref)}?${query({ session })}`),
+  reverse: ({ lat, lon }) => call(`/reverse?${query({ lat, lon })}`),
+  forecast: ({ lat, lon }) => call(`/forecast?${query({ lat, lon })}`),
+  here: (lat, lon) => call("/here", "PUT", { lat, lon }),
+  addPlace: ({ name, lat, lon, role = "" }) => call("/places", "POST", { name, lat, lon, role }),
+  editPlace: (id, name, role) => call(`/places/${id}`, "PATCH", { name, role }),
+  removePlace: (id) => call(`/places/${id}`, "DELETE"),
+  route: (stops, around) => call("/route", "POST", { stops: stopsOf(stops), around }),
+  saveTrip: (id, trip) => call(id ? `/trips/${id}` : "/trips", id ? "PUT" : "POST", { ...trip, stops: stopsOf(trip.stops) }),
+  removeTrip: (id) => call(`/trips/${id}`, "DELETE"),
+  addWatch: (watch) => call("/watches", "POST", watch),
+  removeWatch: (id) => call(`/watches/${id}`, "DELETE"),
+  dismissAlert: (id) => call(`/alerts/${id}/dismiss`, "POST"),
+  testAlert: () => call("/alerts/test", "POST"),
+  rainTile: (z, x, y, at) => `/api/rain/${z}/${x}/${y}?${query({ at })}`,
+  /** Runs onChange the moment the server has something new. Reconnects by itself. */
+  live: (onChange) => { new EventSource("/api/live").onmessage = onChange; },
 };

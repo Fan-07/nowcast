@@ -9,33 +9,46 @@ apply. The rules are in `CLAUDE.md`.
 ## Nowcast, directions and geopositional data (Fan-07)
 
 ### Working on now
-- 2026-12-13: Branch `nowcast/movement-plan-ui`: the Daily Movement Plan with live alerts, and
-  the four-panel page. Pull request open, not merged yet.
+- 2026-12-13: Branch `nowcast/map-redesign`: the dark-map redesign (places, routes, trips,
+  watches, Google Maps or open map data). It builds on `nowcast/movement-plan-ui` and replaces
+  that branch's movement plan and four-panel page, so its pull request supersedes #1.
 
 ### Changed recently (things the other side may use)
-- 2026-12-13, on that branch:
-  - **Live updates for any feature:** `backend/nowcast/plan/hub.py` (`Hub.publish(event, data)`)
-    pushes events to open pages over `/api/alerts/stream`, and `NowcastService.listeners` runs
-    async callbacks after every refresh. Distress signals can reuse both.
-  - **Feature tables:** `Store.execute`, `Store.query` and `Store.create_tables` exist for
-    feature modules that keep their own tables (see `plan/store.py`).
-  - **Additions to shared types:** `City.timezone`, `SpotAnalysis.hourly_risk`, and `shifts`
-    and `hourly_risk` on `/api/overview` rows.
-  - **Page shell:** `frontend/js/notify.js` handles browser notifications and the chime. The
-    page is now four panels in `index.html`, and new panels mount the same way
-    (`data-view` + a view in `js/views/`).
+- 2026-12-13, on `nowcast/map-redesign`:
+  - **Live updates for any feature:** `backend/nowcast/live.py` (`LiveUpdates.publish(data)`)
+    tells every open page over `GET /api/live` that something changed; the page then reloads
+    `/api/state`. `service.live.watched` is true while a page is open.
+  - **Feature tables:** `Store.execute`, `Store.query` and `Store.create_tables` are kept for
+    feature modules with their own tables (tested in `test_store.py`).
+  - **Places:** `store.places()` returns `{id, name, role, lat, lon, timezone}`. `role` is
+    `here` (the device), `home`, `work` or empty. Distress signals can use these to know where
+    the user is and which places matter to them.
+  - **Map:** `frontend/js/map/index.js` hides MapLibre (no key) and Google Maps (with
+    `GOOGLE_MAPS_API_KEY`) behind one interface. Draw distress markers through it, not with a
+    map library directly.
+  - **Alerts:** `watcher.py` keeps one alert per subject (`place:3`, `trip:1`, `watch:2`) in the
+    `alerts` table, with `/api/alerts/{id}/dismiss` and `/api/alerts/test`. A distress alert can
+    use its own subject prefix (for example `distress:…`) to share the same banner and chime.
 
 ### Heads-up / possible conflicts
-- 2026-12-13: **Breaking for styles.** The design tokens in `tokens.css` were renamed to
-  semantic names (`--bg-primary`, `--surface-card`, `--text-primary`, `--accent-alert`,
-  `--status-green/amber/red`, …). `styles/components.css` was rewritten and
-  `styles/panels.css` added. Any styling started against the old names (`--color-*`) needs the
-  new ones. `test_frontend_rules.py` now fails on raw colours outside `tokens.css`, inline
-  styles, or `fetch` outside `api.js`.
-- 2026-12-13: `POST /api/refresh` now waits for the refresh to finish and returns
-  `{"last_refresh": …}`, instead of returning 202 at once.
-- Planned next on this side: directions and routes in `backend/nowcast/routing/`, and possibly
-  a daily-cycle correction to the pressure check in `engine/`.
+- 2026-12-13: **Breaking, on `nowcast/map-redesign`.** Shared files were rewritten:
+  - `store.py`: the cities, spots and plan tables are gone. Places, trips, watches and alerts
+    replace them. An old database is backed up to `data/nowcast.before-upgrade.db` and
+    upgraded on start.
+  - `main.py`: removed `/api/cities*`, `/api/city`, `/api/spots*`, `/api/overview`,
+    `/api/plan*` and `/api/alerts/stream`. New: `/api/config`, `/api/state`, `/api/search`,
+    `/api/reverse`, `/api/forecast`, `/api/here`, `/api/places`, `/api/route`, `/api/trips`,
+    `/api/watches`, `/api/alerts/*`, `/api/rain/*`, `/api/live`.
+  - `schema.py`: `City`, `CityChoice` and `PinRequest` are gone; `Spot` is now only
+    `{id, latitude, longitude}`. `Reading` gained cloud cover, humidity, feels-like, UV, wind
+    direction and is_day.
+  - Frontend: everything under `js/` and `styles/` is new. Tokens are renamed again (`--ground`,
+    `--surface`, `--ink`, `--weather-*`, …); see `frontend/STYLING.md`. The `views/` file names
+    in `CLAUDE.md`'s ownership table are out of date: this side now owns `js/views/*`,
+    `js/map/*` and `js/components/*` except files named `distress*`.
+  - Anything started against the old city or plan endpoints needs to move to places.
+- Planned next on this side: possibly a daily-cycle correction to the pressure check in
+  `engine/`.
 
 ---
 
