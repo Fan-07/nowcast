@@ -4,7 +4,7 @@
 .badge__weather .icon { color: var(--weather); }
 .badge__name { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; padding-block: 2px; font-size: var(--size-s); text-shadow: 0 0 4px var(--ground), 0 0 4px var(--ground), 0 0 4px var(--ground); }
 .badge[data-kind="shift"] .badge__weather { background: var(--weather); color: var(--ink-inverse); }
-.badge[data-kind="shift"] .badge__weather .icon { color: var(--ink-inverse); }
+.badge[data-kind="shift"] .badge__weather .icon * { fill: none; stroke: var(--ink-inverse); }
 .map__canvas { width: 100%; height: 100%; }
 .map-anchor { position: absolute; width: 0; height: 0; }
 .map-anchor > * { position: absolute; translate: -50% -50%; }

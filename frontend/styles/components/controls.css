@@ -5,10 +5,11 @@
 .button--wide { width: 100%; }
 .button:disabled { background: var(--surface-raised); color: var(--ink-soft); cursor: default; }
 .icon-button { display: inline-grid; place-items: center; flex: none; width: var(--touch); height: var(--touch); padding: 0; background: none; border: 0; border-radius: var(--radius-control); transition: background 120ms, scale 120ms var(--ease); }
-.icon-button:hover { background: var(--surface-press); }
+.icon-button:disabled { opacity: 0.35; cursor: default; }
+.icon-button:hover:enabled { background: var(--surface-press); }
 .icon-button[data-flip="true"] .icon { scale: -1 1; }
 .icon-button[data-on="true"] .icon { fill: currentColor; }
-.tools .icon-button { background: var(--surface); box-shadow: var(--shadow); }
+.tools .icon-button, .brand .icon-button { background: var(--surface); box-shadow: var(--shadow); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .input { width: 100%; min-height: var(--touch); padding: 0 var(--space-3); background: var(--surface-raised); border: 1px solid transparent; border-radius: var(--radius-input); }
 .field { display: grid; gap: var(--space-1); }

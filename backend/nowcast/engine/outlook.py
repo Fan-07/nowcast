@@ -21,6 +21,7 @@ STORM_CODES = {95, 96, 99}
 SNOW_CODES = {71, 73, 75, 77, 85, 86}
 FOG_CODES = {45, 48}
 QUARTER = 900
+HEAVY_DAY_MM = 25
 
 
 class Outlook(BaseModel):
@@ -88,7 +89,23 @@ def _sky(rows: list[Reading]) -> Condition:
     if cover is None:
         code = median_low(codes) if codes else 0
         cover = 0 if code == 0 else 50 if code <= 2 else 100
-    return "clear" if cover < 25 else "partly" if cover < 70 else "cloudy"
+    return _cover(cover)
+
+
+def day_condition(code: int | None, chance: float | None, rain: float | None, cloud: float | None):
+    """One picture for a whole day. A day's weather code is its single worst hour, so it only
+    decides between kinds of rain; a foggy dawn does not make a foggy day."""
+    if (chance if chance is not None else 100) >= 50 and (rain or 0) >= 0.5:
+        if code in STORM_CODES:
+            return "storm"
+        if code in SNOW_CODES:
+            return "snow"
+        return "heavy_rain" if rain >= HEAVY_DAY_MM else "rain"
+    return _cover(cloud if cloud is not None else 50)
+
+
+def _cover(cloud: float) -> Condition:
+    return "clear" if cloud < 25 else "partly" if cloud < 70 else "cloudy"
 
 
 def _middle(rows: list[Reading], field: str) -> float | None:

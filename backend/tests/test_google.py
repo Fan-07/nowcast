@@ -58,7 +58,7 @@ async def test_search_then_look_up_the_chosen_place(web):
 async def test_naming_a_point_skips_plus_codes(web):
     async with httpx.AsyncClient() as client:
         found = await GoogleMaps("g-key", client).reverse(48.85, 2.35)
-    assert found == {"name": "10 Rue de Rivoli", "detail": "75004 Paris, France"}
+    assert found == {"name": "10 Rue de Rivoli", "detail": "75004 Paris, France", "area": "Paris"}
 
 
 async def test_google_steps_are_stretched_to_include_traffic(web):

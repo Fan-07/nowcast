@@ -1,5 +1,5 @@
 import { h } from "../dom.js";
-import { clock, distance, duration, rank, when, conditionName } from "../format.js";
+import { clock, distance, duration, hourName, rank, when, conditionName } from "../format.js";
 import { icon } from "../icons.js";
 import { arrow } from "../nav.js";
 import { button, days, field, formPanel, headlineLine, iconButton, panelHead } from "../components/parts.js";
@@ -60,7 +60,7 @@ export function routeView(app, params) {
         leaving && h("p", { class: "caption" }, h("span", null, `Leave ${leaveTime(route, at)}`), h("span", null, `Arrive ${clock(leaving.arrive, route.timezone)}`)));
       if (leaving) timeline.update(route.departures.map((d, i) => ({
         level: level(d.chance, rank(d.condition)), condition: d.condition,
-        tick: i === 0 ? leaveTime(route, 0).replace("now", "Now") : i % 6 === 0 && i < route.departures.length - 2 ? clock(d.at, route.timezone) : null,
+        tick: i === 0 ? leaveTime(route, 0).replace("now", "Now") : i % 6 === 0 && i < route.departures.length - 2 ? hourName(d.at, route.timezone) : null,
         text: `Leave ${clock(d.at, route.timezone)}, arrive ${clock(d.arrive, route.timezone)}: ${conditionName(d.condition)}, ${d.chance}% chance of rain`,
       })), at);
       app.fill(bottom, route && [

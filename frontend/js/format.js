@@ -1,16 +1,37 @@
 // Data to words. No DOM, no fetching.
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-export const clock = (t, timeZone) =>
-  new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(t * 1000);
+const time = (options) => (t, timeZone) => new Intl.DateTimeFormat("en-US", { hour12: true, timeZone, ...options }).format(t * 1000).replace(/\s/g, " ");
+/** "11:03 PM" */
+export const clock = time({ hour: "numeric", minute: "2-digit" });
+const hourOnly = time({ hour: "numeric" });
+/** "11 PM". Where clocks run a half or quarter hour off, the nearest whole hour. */
+export function hourName(t, timeZone) {
+  const minutes = +new Intl.DateTimeFormat("en-US", { minute: "numeric", timeZone }).format(t * 1000);
+  return hourOnly(t + (minutes >= 30 ? 60 - minutes : -minutes) * 60, timeZone);
+}
+/** "17:00" as stored to "5:00 PM" as read */
+export const clockText = (stored) => clock(Date.parse(`2000-01-01T${stored}:00Z`) / 1000, "UTC");
 
 const dayKey = (t, timeZone) => new Date(t * 1000).toLocaleDateString("en-CA", { timeZone });
 
-/** "17:00", or "Mon 08:30" when that is not today. */
+/** "5:00 PM", or "Mon 8:30 AM" when that is not today. */
 export function when(t, timeZone, now = nowSeconds()) {
   if (dayKey(t, timeZone) === dayKey(now, timeZone)) return clock(t, timeZone);
   return `${new Date(t * 1000).toLocaleDateString("en-GB", { weekday: "short", timeZone })} ${clock(t, timeZone)}`;
 }
+
+/** The row for today, and "Today", "Sun", "12/13" for each day. */
+export const today = (days, now = nowSeconds()) => days?.findLast((d) => d.at <= now);
+export const dayName = (t, timeZone, now = nowSeconds()) => (dayKey(t, timeZone) === dayKey(now, timeZone) ? "Today" : new Date(t * 1000).toLocaleDateString("en-US", { weekday: "short", timeZone }));
+export const dayDate = (t, timeZone) => new Date(t * 1000).toLocaleDateString("en-US", { month: "numeric", day: "numeric", timeZone });
+
+const step = (limits, words) => (v) => words[limits.findIndex((l) => v <= l)] ?? words.at(-1);
+export const uvWord = step([2, 5, 7, 10], ["Low", "Moderate", "High", "Very high", "Extreme"]);
+export const airWord = step([50, 100, 150, 200, 300], ["Good", "Moderate", "Poor for sensitive groups", "Unhealthy", "Very unhealthy", "Hazardous"]);
+export const humidityWord = step([30, 60], ["Dry", "Comfortable", "Humid"]);
+export const pressureWord = step([1005, 1020], ["Low", "Normal", "High"]);
+export const visibilityWord = step([1, 4, 10], ["Very poor", "Poor", "Moderate", "Good"]);
 
 export const degrees = (v) => (v == null ? "–" : `${Math.round(v).toString().replace("-", "−")}°`);
 

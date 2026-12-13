@@ -13,11 +13,14 @@
   </head>
   <body>
     <div class="map" data-slot="map"></div>
-    <div class="map-free" data-slot="free"><div class="map-pin" data-slot="pin" hidden></div></div>
-    <p class="wordmark">Nowcast</p>
-    <div class="headline-slot" data-slot="headline" role="status" hidden></div>
-    <div class="tools" data-slot="tools"></div>
-    <main class="sheet" data-slot="panel"></main>
+    <div data-slot="chrome">
+      <div class="map-free" data-slot="free"><div class="map-pin" data-slot="pin" hidden></div></div>
+      <div class="brand" data-slot="brand"></div>
+      <div class="headline-slot" data-slot="headline" role="status" hidden></div>
+      <div class="tools" data-slot="tools"></div>
+      <main class="sheet" data-slot="panel"></main>
+    </div>
+    <div class="weather" data-slot="weather"><main class="weather__page" data-slot="page"></main></div>
     <p class="notice" data-slot="notice" role="status" hidden></p>
   </body>
 </html>

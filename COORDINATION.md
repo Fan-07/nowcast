@@ -31,6 +31,11 @@ apply. The rules are in `CLAUDE.md`.
     use its own subject prefix (for example `distress:…`) to share the same banner and chime.
 
 ### Heads-up / possible conflicts
+- 2026-12-13: The page now opens on a **weather home screen** (`js/views/weather.js`,
+  `js/views/places.js`, `js/components/cards.js`, `styles/components/weather.css`,
+  `styles/transitions.css`). The map is "map mode"; `main.js` switches between them with
+  `body[data-mode]`. `views/home.js` became `views/explore.js`. New endpoint: `GET /api/days`
+  (ten days and air quality for any point). Reverse lookups now also return `area`.
 - 2026-12-13: The app now listens on the whole network by default (`NOWCAST_HOST=0.0.0.0`),
   and also serves HTTPS on port 8443 with a self-signed certificate it makes in `data/`
   (or `NOWCAST_CERT` and `NOWCAST_KEY`). There are no accounts, so any
