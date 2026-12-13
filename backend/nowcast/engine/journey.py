@@ -145,11 +145,16 @@ def depart(
 
 
 def departures(
-    forecast: Forecaster, offsets: list[float], stops: set[int], start: int, hours: int = 12
+    forecast: Forecaster,
+    offsets: list[float],
+    stops: set[int],
+    start: int,
+    utc_offset: int = 0,
+    hours: int = 12,
 ) -> list[Departure]:
-    """Leaving at `start`, then every half hour for as long as the forecast reaches."""
+    """Leaving at `start`, then every half hour on the local clock while the forecast lasts."""
     times = [start]
-    first = start - start % DEPART_EVERY + DEPART_EVERY
+    first = start - (start + utc_offset) % DEPART_EVERY + DEPART_EVERY
     times += range(first, start + hours * HOUR, DEPART_EVERY)
     out = []
     for t in times:

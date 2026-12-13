@@ -88,7 +88,7 @@ async def test_a_road_is_asked_for_once_then_kept(svc, web):
 
 async def test_departures_can_start_later_in_the_day(svc):
     r = await svc.route(TWO_STOPS, around=NOW + 5 * HOUR)
-    assert r["departures"][0]["at"] == NOW + 3 * HOUR - 600
+    assert r["departures"][0]["at"] == NOW + 3 * HOUR
 
 
 async def test_no_road_is_reported(svc, web):

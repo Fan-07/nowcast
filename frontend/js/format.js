@@ -1,140 +1,65 @@
-// Pure helpers: formatting and shaping API data for display. No DOM access here.
+// Data to words. No DOM, no fetching.
+export const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-const HOUR = 3600;
-export const DASH = "—";
+export const clock = (t, timeZone) =>
+  new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(t * 1000);
 
-/** Clock time, in the city's time zone when one is given (falls back to this computer's). */
-export function formatTime(epoch, timeZone) {
-  if (epoch == null) return DASH;
-  const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
-  try {
-    return new Date(epoch * 1000).toLocaleTimeString([], timeZone ? { ...options, timeZone } : options);
-  } catch {
-    return new Date(epoch * 1000).toLocaleTimeString([], options);
-  }
+const dayKey = (t, timeZone) => new Date(t * 1000).toLocaleDateString("en-CA", { timeZone });
+
+/** "17:00", or "Mon 08:30" when that is not today. */
+export function when(t, timeZone, now = nowSeconds()) {
+  if (dayKey(t, timeZone) === dayKey(now, timeZone)) return clock(t, timeZone);
+  return `${new Date(t * 1000).toLocaleDateString("en-GB", { weekday: "short", timeZone })} ${clock(t, timeZone)}`;
 }
 
-export function formatEta(minutes) {
-  if (minutes == null) return DASH;
-  if (minutes <= 0) return "now";
-  if (minutes < 60) return `in ${minutes} min`;
-  const h = Math.floor(minutes / 60), m = minutes % 60;
-  return m ? `in ${h} h ${m} min` : `in ${h} h`;
+export const degrees = (v) => (v == null ? "–" : `${Math.round(v).toString().replace("-", "−")}°`);
+
+export function duration(seconds) {
+  const min = Math.max(1, Math.round(seconds / 60));
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
 }
 
-export function formatValue(value, unit = "", digits = 1) {
-  if (value == null || Number.isNaN(value)) return DASH;
-  const n = Number.isInteger(value) ? String(value) : value.toFixed(digits).replace(/\.0$/, "");
-  return unit ? `${n}${unit === "%" ? "" : " "}${unit}` : n;
+export function distance(metres) {
+  if (metres < 1000) return `${Math.max(10, Math.round(metres / (metres < 100 ? 10 : 50)) * (metres < 100 ? 10 : 50))} m`;
+  return `${metres < 10000 ? (metres / 1000).toFixed(1) : Math.round(metres / 1000)} km`;
 }
 
-export function formatAgo(epoch, now = Date.now() / 1000) {
-  if (epoch == null) return "never";
-  const mins = Math.round((now - epoch) / 60);
-  return mins < 1 ? "just now" : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`;
+/** "now", "in 35 min", "in 90 min", "in 3 hours" */
+export function until(t, now = nowSeconds()) {
+  const min = Math.round((t - now) / 60);
+  if (min < 3) return "now";
+  if (min < 15) return `in ${min} min`;
+  const rounded = Math.round(min / 5) * 5;
+  if (rounded < 110) return `in ${rounded} min`;
+  const hours = Math.round(min / 30) / 2;
+  return `in ${hours} hours`;
 }
 
-export function spotLabel(spot) {
-  return spot.kind === "pin" ? `${spot.name} (pin)` : spot.name;
-}
-
-export function cityLabel(city) {
-  return [city.name, city.admin1, city.country].filter(Boolean).join(", ");
-}
-
-/** The reading at t, or for coarser sources the one whose step contains t (as the server does). */
-export function covering(series, t) {
-  const step = (series.step_minutes ?? 60) * 60;
-  return series.hourly.find((r) => r.valid_at - t >= 0 && r.valid_at - t < step) ?? null;
-}
-
-export const TABLE_FIELDS = [
-  ["precipitation_probability", "Rain chance", "%", "rain_chance"],
-  ["precipitation", "Rain", "mm/h", "rain"],
-  ["wind_gusts_10m", "Gusts", "km/h", "gusts"],
-  ["pressure", "Pressure", "hPa", "pressure"],
-  ["cape", "CAPE", "J/kg", "cape"],
-  ["temperature_2m", "Temp", "°C", null],
-];
-
-/** Rows of a source-by-hour table: one per source and field, with flagged cells marked. */
-export function sourceTable(series, analysis) {
-  const hours = (analysis?.consensus?.hours ?? []).map((h) => h.valid_at);
-  const flagged = new Set(
-    (analysis?.deltas ?? []).filter((d) => d.flagged).map((d) => `${d.series_key}|${d.signal}|${d.valid_at}`),
-  );
-  const rows = [];
-  for (const s of series) {
-    for (const [field, label, unit, signal] of TABLE_FIELDS) {
-      const cells = hours.map((t) => {
-        const r = covering(s, t);
-        const value = r ? (field === "pressure" ? r.surface_pressure ?? r.pressure_msl : r[field]) : null;
-        return { value, unit, flagged: signal != null && flagged.has(`${s.key}|${signal}|${t}`) };
-      });
-      if (cells.some((c) => c.value != null)) rows.push({ source: s.label, label, cells });
-    }
-  }
-  return { hours, rows };
-}
-
-export function methodLabel(assessment) {
-  if (!assessment) return DASH;
-  if (assessment.method === "rules") return "Deterministic rules";
-  const ok = assessment.runs.filter((r) => r.ok).length;
-  return `Local models (${ok} of ${assessment.runs.length})`;
-}
-
-export const SIGNAL_NAMES = {
-  pressure: "Pressure drop",
-  rain: "Rain jump",
-  rain_chance: "Rain chance jump",
-  gusts: "Gust spike",
-  cape: "CAPE surge",
+export const CONDITIONS = {
+  clear: "Clear", partly: "Partly cloudy", cloudy: "Cloudy", fog: "Fog", wind: "Strong wind",
+  rain: "Rain", heavy_rain: "Heavy rain", snow: "Snow", storm: "Thunderstorms",
 };
+export const conditionName = (condition, isDay = true) => (condition === "clear" && isDay ? "Sunny" : CONDITIONS[condition]);
 
-export function describeWeather(code) {
-  if (code == null) return "";
-  const table = [
-    [0, "Clear"], [2, "Partly cloudy"], [3, "Overcast"], [48, "Fog"], [55, "Drizzle"],
-    [57, "Freezing drizzle"], [65, "Rain"], [67, "Freezing rain"], [77, "Snow"],
-    [82, "Rain showers"], [86, "Snow showers"], [95, "Thunderstorm"], [99, "Thunderstorm, hail"],
-  ];
-  return (table.find(([limit]) => code <= limit) ?? [0, ""])[1];
+const RANK = { wind: 1, rain: 1, snow: 2, heavy_rain: 2, storm: 3 };
+export const rank = (condition) => RANK[condition] ?? 0;
+
+/** The sentence for a headline. subject: "place:3", "trip:1", "watch:2", "route" or "test". */
+export function headlineText(h, subject = "", now = nowSeconds()) {
+  const what = h.kind === "cloudy" ? "Heavy cloud cover" : CONDITIONS[h.kind];
+  if (h.phase === "lasting") return `${what} for the next few hours`;
+  if (h.phase === "ending") return `${what} easing ${until(h.ends_at, now)}`;
+  if (/^(trip|route)/.test(subject)) return `${what} along your route ${until(h.starts_at, now)}`;
+  return h.kind === "cloudy" ? `${what} ${until(h.starts_at, now)}` : `${what} starting ${until(h.starts_at, now)}`;
 }
 
-/** Risk level -> weather status colour name used by badges. */
-export function riskStatus(level) {
-  return { clear: "green", watch: "amber", warning: "red", severe: "red" }[level] ?? "neutral";
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/** "0123456" to "Every day", "01234" to "Weekdays", "02" to "Mon, Wed". */
+export function dayList(days) {
+  const sorted = [...days].sort().join("");
+  return { "0123456": "Every day", "01234": "Weekdays", "56": "Weekends" }[sorted] ?? [...sorted].map((d) => DAYS[d]).join(", ");
 }
 
-export const WINDOW_STATUS_TEXT = {
-  green: "Dry", amber: "Watch", red: "Wet", unknown: "No data yet", later: "Not in range yet", past: "Done",
-};
-
-export function windowBadge(status) {
-  return { tone: ["green", "amber", "red"].includes(status) ? status : "neutral", text: WINDOW_STATUS_TEXT[status] ?? status };
-}
-
-/**
- * One pill per configured local model.
- * online: answered last round (or installed, before the first round); error: failed last round;
- * offline: Ollama unreachable or the model is not installed.
- */
-export function modelPills(models) {
-  if (!models?.enabled) return [];
-  const installed = models.installed;
-  const last = new Map((models.last_round?.models ?? []).map((m) => [m.model, m]));
-  return models.configured.map((name) => {
-    const run = last.get(name);
-    const has = installed?.some((n) => n === name || n === `${name}:latest`);
-    if (installed === null || (installed && !has)) {
-      return { name, state: "offline", title: installed === null ? "Ollama is not running" : "Not installed in Ollama" };
-    }
-    if (run && !run.ok) return { name, state: "error", title: run.error };
-    return { name, state: "online", title: run ? `Answered in ${run.seconds} s` : "Installed" };
-  });
-}
-
-export function shiftText(shift) {
-  return `${SIGNAL_NAMES[shift.signal] ?? shift.signal} ${formatValue(shift.change, shift.unit)} ${formatEta(shift.eta_minutes)}`;
-}
+const COMPASS = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+export const compass = (deg) => COMPASS[Math.round(deg / 45) % 8];

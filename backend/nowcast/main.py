@@ -237,12 +237,12 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
 
     @app.get("/api/live")
     async def live(request: Request):
-        """Server-Sent Events: 'state' whenever something the page shows has changed."""
+        """Server-Sent Events: a message whenever something the page shows has changed."""
         queue = service.live.subscribe()
 
         async def stream():
             try:
-                yield "event: state\ndata: {}\n\n"
+                yield "data: {}\n\n"
                 while not await request.is_disconnected():
                     try:
                         yield await asyncio.wait_for(queue.get(), HEARTBEAT_SECONDS)

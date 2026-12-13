@@ -1,0 +1,24 @@
+.button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--touch); padding: 0 var(--space-5); background: var(--surface-raised); border: 0; border-radius: var(--radius-control); font-weight: var(--weight-strong); transition: background 120ms, scale 120ms var(--ease); }
+.button:hover { background: var(--surface-press); }
+.button:active, .icon-button:active { scale: 0.96; }
+.button--primary, .button--primary:hover { background: var(--ink); color: var(--ink-inverse); }
+.button--wide { width: 100%; }
+.button:disabled { background: var(--surface-raised); color: var(--ink-soft); cursor: default; }
+.icon-button { display: inline-grid; place-items: center; flex: none; width: var(--touch); height: var(--touch); padding: 0; background: none; border: 0; border-radius: var(--radius-control); transition: background 120ms, scale 120ms var(--ease); }
+.icon-button:hover { background: var(--surface-press); }
+.icon-button[data-flip="true"] .icon { scale: -1 1; }
+.icon-button[data-on="true"] .icon { fill: currentColor; }
+.tools .icon-button { background: var(--surface); box-shadow: var(--shadow); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.input { width: 100%; min-height: var(--touch); padding: 0 var(--space-3); background: var(--surface-raised); border: 1px solid transparent; border-radius: var(--radius-input); }
+.field { display: grid; gap: var(--space-1); }
+.field__label { color: var(--ink-soft); font-size: var(--size-s); }
+.form, .stack { display: grid; gap: var(--space-4); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.days { display: flex; justify-content: space-between; }
+.days legend { margin-bottom: var(--space-1); }
+.days__day span { display: grid; place-items: center; width: 2.375rem; height: 2.375rem; background: var(--surface-raised); border-radius: var(--radius-control); color: var(--ink-soft); cursor: pointer; }
+.days__day input:checked + span { background: var(--ink); color: var(--ink-inverse); font-weight: var(--weight-strong); }
+.days__day input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+[data-busy] .button--primary { animation: wait 900ms ease-in-out infinite alternate; pointer-events: none; }
+@keyframes wait { to { opacity: 0.45; } }

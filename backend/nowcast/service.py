@@ -10,6 +10,8 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -40,6 +42,7 @@ TIMELINE_HOURS = 24
 MOVED_KM = 1  # smaller moves of the device do not change its weather
 SAME_PLACE_KM = 0.03
 ROUTE_SECONDS = 900  # how long a computed road and its traffic stay good
+AGENT = "Nowcast/0.1 (local weather app)"  # public map services refuse anonymous clients
 
 
 class NowcastService:
@@ -53,7 +56,7 @@ class NowcastService:
         client: httpx.AsyncClient | None = None,
     ):
         self.settings, self.store, self.cfg, self.clock = settings, store, cfg, clock
-        self.client = client or httpx.AsyncClient(timeout=TIMEOUT)
+        self.client = client or httpx.AsyncClient(timeout=TIMEOUT, headers={"User-Agent": AGENT})
         self._own_client = client is None
         self.aggregator = aggregator or Aggregator(
             build_providers(settings), cfg["window"]["max_age_hours"], self.client
@@ -277,16 +280,20 @@ class NowcastService:
         """around: show departures near this time instead of from now on."""
         path, samples, forecast = await self._journey(stops)
         offsets, named = _timing(path, samples)
-        start = max(self.now(), (around or 0) // 1800 * 1800 - 2 * HOUR)
+        timezone = await self._timezone(stops[0]["lat"], stops[0]["lon"])
+        start = max(self.now(), (around or 0) - 2 * HOUR)
+        offset = int(datetime.fromtimestamp(start, ZoneInfo(timezone)).utcoffset().total_seconds())
         return {
-            "timezone": await self._timezone(stops[0]["lat"], stops[0]["lon"]),
+            "timezone": timezone,
             "points": [[round(lat, 5), round(lon, 5)] for lat, lon in path.points],
             "seconds": [round(t) for t in path.seconds],
             "metres": [round(m) for m in path.metres],
             "stops": path.stops,
             "steps": path.steps,
             "samples": samples,
-            "departures": [d.model_dump() for d in departures(forecast, offsets, named, start)],
+            "departures": [
+                d.model_dump() for d in departures(forecast, offsets, named, start, offset)
+            ],
         }
 
     # --- recurring trips ---------------------------------------------------------------------

@@ -1,21 +1,31 @@
-/* Where the four panels sit. */
-.top-bar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  background: var(--surface-card); border-bottom: var(--border-width) solid var(--border-subtle);
-}
-.alert-banners { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4); }
-.alert-banners:not(:empty) { padding-top: var(--space-3); }
-.dashboard {
-  display: grid; gap: var(--layout-gap); padding: var(--space-4);
-  max-width: var(--page-max-width); margin: 0 auto;
-  grid-template-columns: minmax(0, 2fr) var(--sidebar-width);
-  grid-template-areas: "spots plan" "consensus consensus";
-}
-.panel--spots { grid-area: spots; }
-.panel--plan { grid-area: plan; }
-.panel--consensus { grid-area: consensus; }
+/* The map fills the window. Everything else floats on it: name and tools on top, one panel. */
+.map { position: fixed; inset: 0; }
+.map-free { position: fixed; inset: 4.5rem 0 var(--sheet-share); pointer-events: none; }
+.wordmark { position: fixed; top: max(var(--space-4), env(safe-area-inset-top)); left: var(--space-4); font: var(--weight-dots) var(--size-xl)/1 var(--font-dots); letter-spacing: -0.02em; pointer-events: none; }
+.tools { position: fixed; top: max(var(--space-2), env(safe-area-inset-top)); right: var(--space-3); display: flex; gap: var(--space-2); }
+.headline-slot { position: fixed; top: 4rem; left: var(--space-3); right: var(--space-3); display: grid; justify-items: center; pointer-events: none; }
+.sheet { position: fixed; inset: auto 0 0; max-height: var(--sheet-share); overflow: hidden auto; overscroll-behavior: contain; padding: var(--space-4) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom)); background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--shadow); scrollbar-width: none; }
+.notice { position: fixed; inset-inline: var(--space-4); bottom: calc(var(--sheet-share) + var(--space-4)); width: fit-content; max-width: 26rem; margin-inline: auto; padding: var(--space-3) var(--space-4); background: var(--ink); color: var(--ink-inverse); border-radius: var(--radius-control); }
 
-@media (max-width: 960px) {
-  .dashboard { grid-template-columns: minmax(0, 1fr); grid-template-areas: "spots" "plan" "consensus"; }
+/* The panel grows out of the edge it rests on, so a new one is seen to arrive. */
+.panel { animation: arrive 260ms var(--ease); }
+@keyframes arrive { from { opacity: 0; translate: 0 1.25rem; } }
+
+@media (max-width: 47.99rem) {
+  [data-view="route"], [data-view="place"] { --sheet-share: 58dvh; }
 }
+
+@media (min-width: 48rem) {
+  .map-free { inset: var(--space-5) var(--space-5) var(--space-5) calc(var(--sheet-width) + 2 * var(--space-5)); }
+  .wordmark { top: var(--space-5); left: var(--space-5); }
+  .tools { top: var(--space-5); right: var(--space-5); }
+  .headline-slot { top: var(--space-5); left: calc(var(--sheet-width) + 2 * var(--space-5)); right: 9rem; }
+  .sheet { inset: 4.75rem auto auto var(--space-5); width: var(--sheet-width); max-height: calc(100dvh - 6.25rem); padding: var(--space-4); border-radius: var(--radius-sheet); }
+  .notice { bottom: var(--space-5); inset-inline: calc(var(--sheet-width) + 2 * var(--space-5)) var(--space-5); }
+  @keyframes arrive { from { opacity: 0; translate: -1.25rem 0; } }
+}
+
+/* Driving: directions on top, arrival at the bottom, road in between. */
+[data-view="drive"] .sheet { display: contents; }
+[data-view="drive"] .wordmark { display: none; }
+[data-view="drive"] .map-free { inset: 8rem 0 11rem; }

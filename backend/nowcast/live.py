@@ -22,9 +22,9 @@ class LiveUpdates:
     def unsubscribe(self, queue: asyncio.Queue) -> None:
         self.subscribers.discard(queue)
 
-    def publish(self, event: str = "state", data: dict | None = None) -> None:
-        """Call from the event loop thread only."""
-        message = f"event: {event}\ndata: {json.dumps(data or {}, separators=(',', ':'))}\n\n"
+    def publish(self, data: dict | None = None) -> None:
+        """Call from the event loop thread only. Unnamed, so a page's `onmessage` receives it."""
+        message = f"data: {json.dumps(data or {}, separators=(',', ':'))}\n\n"
         for queue in list(self.subscribers):
             if queue.full():  # a stalled page; drop its oldest message rather than block
                 queue.get_nowait()

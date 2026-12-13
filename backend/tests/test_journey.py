@@ -70,6 +70,12 @@ def test_labels_go_on_stops_and_where_the_weather_turns():
     assert [s.badge for s in d.samples] == [True, False, True, False, True, True]
 
 
+def test_departures_follow_the_local_clock():
+    kathmandu = 5 * H + 45 * 60
+    found = departures(along(None, None), [0, 60], {0, 1}, NOW + 1, kathmandu)
+    assert [(d.at + kathmandu) % 1800 for d in found[1:4]] == [0, 0, 0]
+
+
 def test_departures_stop_where_the_forecast_does():
     found = departures(along(None, 5), [0, H], {0, 1}, NOW)
     assert found[0].at == NOW and found[1].at == H0 + 1800
