@@ -5,7 +5,7 @@ import { button, iconButton, panelHead } from "../components/parts.js";
 import { chimeOn, notificationState, setChime } from "../notifications.js";
 import { watchName } from "./place.js";
 
-const NOTIFICATIONS = { granted: "On", denied: "Blocked. Allow them in your browser's site settings.", unsupported: "Not available in this browser." };
+const NOTIFICATIONS = { granted: "On", denied: "Blocked. Allow them in your browser's site settings.", unsupported: "Not available in this browser.", insecure: "Need the https address. Alerts still show here." };
 
 export function alertsView(app) {
   const el = h("div", { class: "panel" });
