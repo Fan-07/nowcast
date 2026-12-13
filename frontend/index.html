@@ -9,24 +9,16 @@
   <link rel="stylesheet" href="/styles/base.css">
   <link rel="stylesheet" href="/styles/layout.css">
   <link rel="stylesheet" href="/styles/components.css">
+  <link rel="stylesheet" href="/styles/panels.css">
 </head>
 <body>
-  <header class="app-header">
-    <h1 class="app-title">Nowcast</h1>
-    <div class="city-picker" data-view="city-picker"></div>
-  </header>
-
-  <main class="app-main">
-    <section class="panel panel--map" aria-label="Map">
-      <div class="map" data-view="map"></div>
-      <p class="hint">Click the map to pin a spot.</p>
-    </section>
-    <section class="panel panel--spots" aria-label="Spots" data-view="spot-list"></section>
-    <section class="panel panel--detail" aria-label="Spot detail" data-view="spot-detail"></section>
+  <header class="top-bar" data-view="top-bar"></header>
+  <div class="alert-banners" data-view="alert-banners" role="alert" aria-live="assertive"></div>
+  <main class="dashboard">
+    <section class="panel panel--spots" data-view="spot-grid" aria-label="City and spots"></section>
+    <section class="panel panel--plan" data-view="plan-timeline" aria-label="Movement plan"></section>
+    <section class="panel panel--consensus" data-view="consensus-feed" aria-label="AI consensus"></section>
   </main>
-
-  <footer class="app-footer" data-view="status-bar"></footer>
-
   <script src="/vendor/leaflet/leaflet.js"></script>
   <script type="module" src="/js/main.js"></script>
 </body>
