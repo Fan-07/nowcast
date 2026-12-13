@@ -1,11 +1,12 @@
-// Where the device is. Asks only when the location button is pressed (or quietly, when the
-// browser already allows it), then keeps following for as long as the page is open.
+// Where the device is. Asks when the page opens (unless location is blocked) and whenever the
+// location button is pressed, then keeps following for as long as the page is open.
 
 const ASK = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
 const FOLLOW = { enableHighAccuracy: true, maximumAge: 5000 };
 
 /** What went wrong, and what to do about it. `secure` is the https address, when there is one. */
 export function trouble(reason, secure) {
+  if (reason === "rough") return "Your browser only knows roughly where you are, so this may be a few kilometres off. A phone with GPS on is more precise.";
   switch (reason) {
     case "insecure":
       return secure
@@ -72,15 +73,16 @@ export function createLocator({ onFix, onState }) {
     return asking;
   }
 
-  /** At start: follow without asking if the browser already allows it, and notice when it starts to. */
+  /** At start: ask (the browser shows its question if it has not been answered yet), unless
+   * location is blocked; and notice when that changes. Resolves like locate(). */
   async function resume() {
-    if (!window.isSecureContext || !navigator.geolocation) return;
+    if (!window.isSecureContext || !navigator.geolocation) return { reason: !window.isSecureContext ? "insecure" : "unsupported" };
     const now = await permission();
     if (now === "denied") set("blocked");
-    if (now === "granted" || now === "unknown") locate();
     navigator.permissions?.query({ name: "geolocation" }).then((status) => {
       status.onchange = () => (status.state === "granted" ? locate() : status.state === "denied" && (stopFollowing(), set("blocked")));
     }, () => {});
+    return now === "denied" ? { reason: "denied" } : locate();
   }
 
   return {

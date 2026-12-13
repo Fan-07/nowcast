@@ -27,6 +27,7 @@ const REOPENED = ["map", "place", "route", "drive"]; // what a reload returns to
 const LAST_VIEW = "nowcast.view", CHOSEN = "nowcast.place";
 const POLL_MS = 60000, NOTICE_MS = 6000, HELP_MS = 14000, REVEAL_MS = 700, PERMISSION_WAIT_MS = 8000;
 const MOVED_DEGREES = 0.002; // about 200 m: far enough to save where you are again
+const ROUGH_METRES = 3000; // a fix this vague came from the network, not from GPS
 const LEAVE_MS = 300, ARRIVE_MS = 1400; // as long as the fades in styles/transitions.css
 const DAYS_MS = 3600000, RETRY_MS = 60000, UNSAVED_SECONDS = 600;
 
@@ -175,14 +176,14 @@ function drawHeadline() {
 const weather = (hour) => hour && { condition: hour.condition, temperature: hour.temperature, isDay: hour.is_day };
 
 /** Weather appears only on saved or chosen places and along the route, never elsewhere. */
-function drawMap({ places, extra, at = 0, pin, route, departure, stops, driver, keep, ghosts, hazards }) {
+function drawMap({ places, extra, at = 0, pin, route, departure, stops, driver, keep, ghosts, hazards, cursor }) {
   slot.pin.hidden = !pin;
   if (keep) return;
   const list = [], spots = [];
   if (places) {
     const time = state.server.places[0]?.hours[at]?.at;
     for (const p of state.server.places.filter((p) => p.role !== "here")) {
-      list.push({ key: `p${p.id}`, kind: "place", name: p.name, lat: p.lat, lon: p.lon, ...weather(p.hours[at]), onclick: () => trail.at(-1).params.id !== p.id && go("place", { id: p.id }) });
+      list.push({ key: `p${p.id}`, kind: "place", name: p.name, lat: p.lat, lon: p.lon, ...weather(p.hours[at]), link: { name: p.name, lat: p.lat, lon: p.lon }, onclick: () => trail.at(-1).params.id !== p.id && go("place", { id: p.id }) });
       spots.push([p.lat, p.lon]);
     }
     if (extra) { list.push({ key: "extra", kind: "place", name: extra.name, lat: extra.lat, lon: extra.lon, ...weather(extra.hours[at]) }); spots.push([extra.lat, extra.lon]); }
@@ -197,6 +198,7 @@ function drawMap({ places, extra, at = 0, pin, route, departure, stops, driver, 
     drawRoad(route, samples);
     drawRain(route.points, [], departure?.at ?? 0);
     for (const x of hazards ?? []) list.push({ ...x, kind: "hazard", delay: route.delay });
+    if (cursor) list.push({ key: "cursor", kind: "cursor", lat: cursor.lat, lon: cursor.lon });
   } else if (drawn) {
     drawn = null;
     map.road([]);
@@ -205,7 +207,7 @@ function drawMap({ places, extra, at = 0, pin, route, departure, stops, driver, 
   drawExtras(route, ghosts ?? []);
   const me = driver ?? state.position ?? state.server.places.find((p) => p.role === "here");
   const atStart = route && !driver && me && Math.hypot(me.lat - route.points[0][0], me.lon - route.points[0][1]) < 0.002;
-  if (me && !atStart) list.push({ key: "me", kind: "me", lat: me.lat, lon: me.lon });
+  if (me && !atStart) list.push({ key: "me", kind: "me", lat: me.lat, lon: me.lon, ...(places && !driver && { link: { name: "Your location", lat: me.lat, lon: me.lon } }) });
   badges(list);
 }
 
@@ -308,6 +310,7 @@ const locator = createLocator({
   onFix(position) {
     const first = !state.position;
     state.position = position;
+    if (first && position.accuracy > ROUGH_METRES) say(trouble("rough"), HELP_MS);
     if (first && trail.at(-1) === MAP_ROOT) map?.fly(position, 13);
     if (!saved || Math.hypot(position.lat - saved.lat, position.lon - saved.lon) > MOVED_DEGREES) saveHere(position);
     refresh();
@@ -379,7 +382,7 @@ async function loadMap(config) {
     onMove: (center) => view?.onMove?.(center),
     onTap: (point) => (view?.onTap ? view.onTap(point) : ["map", "place"].includes(trail.at(-1).name) && go("find", { use: "open", point })),
   });
-  badges = createBadges(map);
+  badges = createBadges(map, { onLink: (from, to) => go("route", { stops: [from, to] }) });
   const base = current() ?? basePlace();
   if (base) map.jump(base, 12);
   addEventListener("resize", () => map.resize());
@@ -399,7 +402,11 @@ async function start() {
     if (last.name !== "map") trail.push(last);
   }
   open();
-  locator.resume();
+  locator.resume().then(({ reason } = {}) => {
+    // a saved "here" is only a guess until this visit finds you again
+    if (reason && reason !== "insecure" && state.server.places.some((p) => p.role === "here")) say(`${trouble(reason, secureAddress())} Showing your last known location until then.`, HELP_MS);
+    else if (reason === "insecure" && secureAddress()) say(trouble(reason, secureAddress()), HELP_MS);
+  });
   api.live(poll);
   setInterval(poll, POLL_MS);
   setInterval(refresh, POLL_MS / 2); // keeps "in 35 min" honest

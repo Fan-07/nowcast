@@ -70,3 +70,30 @@
 .hour__graph circle { fill: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) { [data-locate][data-state="asking"] .icon { animation: none; opacity: 0.5; } }
+
+/* Moving along a route, one direction at a time */
+.stepper { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--hairline); border-radius: var(--radius-input); }
+.stepper__text { display: grid; flex: 1; min-width: 0; text-align: center; }
+.stepper__text span { overflow: hidden; color: var(--ink-soft); font-size: var(--size-s); text-overflow: ellipsis; white-space: nowrap; }
+.me--cursor { background: none; border: 3px solid var(--ink); box-shadow: 0 0 0 3px var(--ground), var(--shadow); }
+
+/* Dragging from one place to another */
+[data-link] { touch-action: none; cursor: grab; }
+[data-link][data-dragging] { cursor: grabbing; }
+[data-link][data-target] .badge__weather, .me[data-target] { outline: 3px solid var(--ink); outline-offset: 3px; }
+.link-line { position: fixed; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; }
+.link-line line { stroke: var(--ink); stroke-width: 3; stroke-dasharray: 2 7; stroke-linecap: round; }
+.link-line circle { fill: var(--ink); }
+
+/* Arriving */
+.arrival { position: fixed; z-index: 4; inset: 50% var(--space-4) auto; translate: 0 -50%; display: grid; gap: var(--space-3); max-width: 24rem; margin-inline: auto; padding: var(--space-5); background: var(--surface) radial-gradient(circle closest-side, var(--surface-press) 22%, transparent 30%) 0 0 / var(--dot-cell) var(--dot-cell); border: 1px solid var(--hairline); border-radius: var(--radius-sheet); box-shadow: var(--shadow); text-align: center; animation: cheer 500ms var(--ease) both; }
+.arrival__title { font: var(--weight-dots) var(--size-xl)/1.1 var(--font-dots); }
+.arrival .actions { justify-content: center; }
+@keyframes cheer { from { opacity: 0; scale: 0.9; } }
+@media (prefers-reduced-motion: reduce) { .arrival { animation: none; } }
+
+/* The weather screen speaks entirely in dots, like the name at its top. Last in the cascade on
+   purpose: it overrides every other font on that screen, numbers and badges included. */
+body .weather, body .weather * { font-family: var(--font-dots); }
+body .weather { font-weight: var(--weight-dots-text); letter-spacing: 0.01em; }
+body .weather :is(h1, h2, strong, .pill, .button, .row__title, .place-pill__name, .day__name) { font-weight: var(--weight-dots); }
