@@ -2,7 +2,9 @@
 
 import asyncio
 import logging
+import shutil
 import socket
+import subprocess
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
@@ -281,35 +283,78 @@ def lan_address() -> str | None:
             return None
 
 
-def addresses(settings) -> list[str]:
-    scheme = "https" if settings.cert_file and settings.key_file else "http"
-    out = [f"{scheme}://localhost:{settings.port}"]
-    if settings.host in ("127.0.0.1", "localhost", "::1"):
-        return out
-    ip = settings.host if settings.host not in ("0.0.0.0", "::") else lan_address()
+def addresses(settings, https: bool) -> list[str]:
+    """Where to open the app: this computer first, then other devices on the network."""
+    ip = None
+    if settings.host not in ("127.0.0.1", "localhost", "::1"):
+        ip = settings.host if settings.host not in ("0.0.0.0", "::") else lan_address()
+    out = [f"http://localhost:{settings.port}"]
     if ip:
-        out.append(f"{scheme}://{ip}:{settings.port}")
+        out.append(
+            f"https://{ip}:{settings.https_port}" if https else f"http://{ip}:{settings.port}"
+        )
     return out
 
 
-def run() -> None:
+def certificate(settings) -> tuple[str, str] | None:
+    """The configured certificate, or a self-signed one for this machine's current addresses.
+
+    Made again when the network address changes. None when HTTPS is off or openssl is missing.
+    """
+    if not settings.https_port:
+        return None
+    if settings.cert_file and settings.key_file:
+        return settings.cert_file, settings.key_file
+    openssl = shutil.which("openssl")
+    if not openssl:
+        return None
+    folder = settings.db_path.parent
+    cert, key, names = folder / "cert.pem", folder / "key.pem", folder / "cert-names.txt"
+    wanted = ",".join(
+        ["DNS:localhost", "IP:127.0.0.1"] + ([f"IP:{ip}"] if (ip := lan_address()) else [])
+    )
+    if not (cert.exists() and key.exists() and names.exists() and names.read_text() == wanted):
+        folder.mkdir(parents=True, exist_ok=True)
+        made = subprocess.run(
+            [openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825",
+             "-subj", "/CN=Nowcast", "-addext", f"subjectAltName={wanted}",
+             "-keyout", str(key), "-out", str(cert)],
+            check=False, capture_output=True,
+        )  # fmt: skip
+        if made.returncode:
+            log.warning("could not make a certificate; serving http only")
+            return None
+        names.write_text(wanted)
+    return str(cert), str(key)
+
+
+async def serve(app: FastAPI, settings, tls: tuple[str, str] | None) -> None:
+    """Plain http on the main port, and https on a second one when there is a certificate."""
     import uvicorn
 
+    servers = [
+        uvicorn.Server(uvicorn.Config(app, settings.host, settings.port, log_level="warning"))
+    ]
+    if tls:
+        secure = uvicorn.Config(
+            app, settings.host, settings.https_port, log_level="warning", lifespan="off",
+            ssl_certfile=tls[0], ssl_keyfile=tls[1],
+        )  # fmt: skip
+        servers.append(uvicorn.Server(secure))
+    await asyncio.gather(*(s.serve() for s in servers))
+
+
+def run() -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     settings = load_settings()
     service = NowcastService(settings, Store(settings.db_path), load_engine_config())
-    here, *network = addresses(settings)
+    tls = certificate(settings)
+    here, *network = addresses(settings, bool(tls))
     print(f"Nowcast running at {here}")
     for url in network:
-        print(f"On other devices on this network: {url}")
-    https = bool(settings.cert_file and settings.key_file)
-    uvicorn.run(
-        create_app(service),
-        host=settings.host,
-        port=settings.port,
-        log_level="warning",
-        ssl_certfile=settings.cert_file if https else None,
-        ssl_keyfile=settings.key_file if https else None,
-    )
+        print(f"On your phone (same Wi-Fi): {url}")
+    if tls and network:
+        print("  The first time, your browser warns about the certificate: choose to continue.")
+    asyncio.run(serve(create_app(service), settings, tls))

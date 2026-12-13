@@ -89,7 +89,30 @@ def test_lan_addresses_are_announced(monkeypatch):
     from nowcast.config import Settings
 
     monkeypatch.setattr(main, "lan_address", lambda: "192.168.1.20")
-    assert main.addresses(Settings()) == ["http://localhost:8000", "http://192.168.1.20:8000"]
-    assert main.addresses(Settings(host="127.0.0.1")) == ["http://localhost:8000"]
-    tls = Settings(cert_file="c.pem", key_file="k.pem")
-    assert main.addresses(tls)[1] == "https://192.168.1.20:8000"
+    assert main.addresses(Settings(), False) == [
+        "http://localhost:8000",
+        "http://192.168.1.20:8000",
+    ]
+    assert main.addresses(Settings(), True)[1] == "https://192.168.1.20:8443"
+    assert main.addresses(Settings(host="127.0.0.1"), True) == ["http://localhost:8000"]
+
+
+def test_a_certificate_is_made_once_per_network_address(monkeypatch, tmp_path):
+    import shutil
+
+    from nowcast import main
+    from nowcast.config import Settings
+
+    if not shutil.which("openssl"):
+        pytest.skip("openssl is not installed")
+    settings = Settings(db_path=tmp_path / "nowcast.db")
+    monkeypatch.setattr(main, "lan_address", lambda: "192.168.1.20")
+    cert, _ = main.certificate(settings)
+    made = (tmp_path / "cert.pem").stat().st_mtime_ns
+    assert (
+        main.certificate(settings)[0] == cert and (tmp_path / "cert.pem").stat().st_mtime_ns == made
+    )
+    monkeypatch.setattr(main, "lan_address", lambda: "10.0.0.5")
+    main.certificate(settings)
+    assert "IP:10.0.0.5" in (tmp_path / "cert-names.txt").read_text()
+    assert main.certificate(Settings(https_port=0)) is None
