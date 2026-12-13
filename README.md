@@ -132,7 +132,7 @@ Install [Ollama](https://ollama.com), run `ollama pull <name>` for each model, a
 
 In `frontend/js`, `views/` holds one file per panel, `map/` hides the two map engines behind one
 interface, and only `api.js` talks to the server. To change the look, see `frontend/STYLING.md`.
-The weather screen and the map are two modes of one page; `main.js` switches between them.
+The weeather screen and the map are two modes of one page; `main.js` switches between them.
 API docs are at `/docs` while the app runs; `/api/status` shows each source and model for
 debugging (the page never does). Two people work on this repo: read `CLAUDE.md` first.
 
