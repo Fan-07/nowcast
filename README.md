@@ -1,79 +1,104 @@
 # Nowcast
 
-Hyper-local weather for the next 0–4 hours, run on your own computer. Nowcast follows several spots
-across a city at once and compares forecast models and weather services side by side. A
-deterministic engine measures sudden changes and disagreements between sources, and local language
-models (through Ollama) add a second opinion without ever doing the maths themselves.
+Weather for your places and the roads between them, on one dark map. Runs on your own computer.
 
 ## Run
 
 ```sh
 uv run nowcast          # then open http://localhost:8000
-uv run pytest           # backend tests, no network needed
-cd frontend && npm test # page logic tests (Node 20+)
+uv run pytest           # tests (no network needed; page logic is tested too if Node is installed)
+cd frontend && npm test # page logic only (Node 20+)
 ```
 
-Search for a city. Five spots are created for it (Center, plus North, South, East and West
-6 km out), and you can click the map to pin more. You can switch to another city at any time.
-Your cities, pins and the latest results are kept in `data/nowcast.db`.
+On Windows, install uv first (`winget install --id=astral-sh.uv -e`), reopen PowerShell, then use the
+same commands from the project folder. When copying the folder to another computer, leave out `.venv`
+(rebuilt automatically), `.env` (your keys) and the contents of `data` (your places and trips).
 
-## Configuration
+A database from an older version is upgraded on first start, after a copy is saved next to it as
+`nowcast.before-upgrade.db`. Each city's centre and your pins become places. The other generated spots and
+the old day plans are not carried over.
+
+## Google Maps
+
+The app runs with no key, on open map data. With one, Google supplies the map, search, roads, live
+traffic, rain imagery and an extra forecast.
+
+1. In Google Cloud, create a project with billing on. Enable Maps JavaScript, Places (New), Geocoding,
+   Routes and Weather.
+2. Copy `.env.example` to `.env` and set `GOOGLE_MAPS_API_KEY`.
+3. Set `GOOGLE_MAPS_BROWSER_KEY` to a second key, restricted to the Maps JavaScript API and
+   `http://localhost:8000`. The map needs a key the browser can see; this keeps the first one private.
+4. Restart.
+
+Google charges for use beyond its free allowance, so set a budget alert. Forecasts refresh only while a
+page is open. Google has no minute forecast or rain imagery for Japan and South Korea.
+
+| | Without a key | With a key |
+|---|---|---|
+| Map | OpenFreeMap | Google |
+| Search and place names | Photon | Google |
+| Roads | OSRM's public demo server, no traffic | Google, with traffic |
+| Forecast | Open-Meteo | Google and Open-Meteo |
+| Rain imagery | none | around your places and along the route |
+
+The places you search for, and your location if you allow it, go to the services in the column you use.
+
+## Using it
+
+- **Where to?** finds a place. Moving the map renames the pin as you go. The star saves it.
+- **Drag along the dots** to move through time. On a place that is the next 24 hours; on a route it is
+  when you leave, and the road takes the colour of the weather you would meet.
+- **More** on a place shows wind, humidity, pressure and the rest.
+- **Save trip** repeats a route on chosen days, and warns you up to 4 hours before you leave.
+- **Alert me** watches a place during hours you choose.
+- **Start** gives turn-by-turn directions near the start of the route, and a step-through elsewhere.
+
+Alerts need the page open; a background tab is fine. **Send a test alert**, under the bell, checks that
+they reach you.
+
+## How it works
+
+Every 10 minutes while a page is open, for each saved place and your location:
+
+1. `aggregator.py` asks every source in `providers/` at once and puts the answers in one shape
+   (`schema.py`). A failed source's last good data is kept for up to 3 hours.
+2. `engine/` measures changes and agreement between sources. `outlook.py` blends them into one forecast
+   per hour and `headline.py` turns that into the sentence you read.
+3. `slm/` asks local models for a second opinion. They can tip an undecided hour towards rain, never away from it.
+   Without Ollama this step is skipped.
+4. `watcher.py` raises an alert when a place, trip or chosen window turns bad. It speaks once, and again
+   only if the weather clears and then turns.
+
+For a route, `engine/journey.py` picks points along the road, works out when you reach each one, and
+reads the forecast for that place and time.
+
+Thresholds live in `config/engine.toml`, other settings in `.env`. Restart after changing either.
+
+## Settings
 
 Everything is optional. Copy `.env.example` to `.env` to change:
 
 | Setting | Default | |
 |---|---|---|
-| `WEATHERAPI_KEY`, `OPENWEATHERMAP_KEY` | empty | Adds that service as a source. Left empty, it is skipped. |
+| `GOOGLE_MAPS_API_KEY`, `GOOGLE_MAPS_BROWSER_KEY` | empty | See above. |
+| `WEATHERAPI_KEY`, `OPENWEATHERMAP_KEY` | empty | Adds that service as a source. |
 | `OPEN_METEO_MODELS` | `ecmwf_ifs025,gfs_seamless,icon_seamless` | Open-Meteo models to compare. |
-| `POLL_MINUTES` | `10` | How often every source is fetched. |
-| `SPOT_OFFSET_KM` | `6` | Distance of the generated spots from the centre. |
+| `POLL_MINUTES` | `10` | How often every source is fetched while a page is open. |
+| `MAX_PLACES` | `12` | How many places you can save. |
+| `PHOTON_URL`, `OSRM_URL` | the public servers | Search and roads without a key. |
 | `OLLAMA_MODELS` | `qwen3:4b,llama3.2:3b,phi4-mini,gemma3:4b` | `name=weight` gives a model's vote more weight. Leave empty to turn models off. |
 | `OLLAMA_URL`, `OLLAMA_TIMEOUT_SECONDS` | `http://localhost:11434`, `90` | |
 
-Every engine threshold is in `config/engine.toml`. Restart after changing either file.
+## Local models
 
-## How it works
+Install [Ollama](https://ollama.com), run `ollama pull <name>` for each model, and list them in
+`OLLAMA_MODELS`. Any that pass `OLLAMA_TIMEOUT_SECONDS` are left out of that round.
 
-Every 10 minutes, and straight away when you change city or pin a spot:
+## Code
 
-1. **Ingestion** (`aggregator.py`, `providers/`). Every source is asked at once. Open-Meteo is
-   fetched once per refresh, covering all spots and models, with hourly data and 15-minute data
-   where it exists. WeatherAPI and OpenWeatherMap are fetched for each spot. Everything is
-   converted into one shape (`schema.py`: `Series` of `Reading`s, with source and model on each).
-   A failing source's last good data is used for up to 3 hours.
-2. **Engine** (`engine/`), for each spot:
-   - **`deltas.py`** computes exact 1 h and 2 h changes for pressure, rain, rain chance, gusts
-     and CAPE, for each source and each of the next 4 hours. A missing value gives no change; it
-     is never filled in.
-   - **`consensus.py`** scores agreement between sources from 0 to 100 for each hour.
-     `consensus_score` is the weakest hour. It also lists conflicts in plain words, e.g.
-     *"ICON (80%) and WeatherAPI (75%) show a high chance of convective rain in 110 min; GFS (5%)
-     stays low."*
-   - **`events.py`** emits `ShiftDetected` events and follows each one across refreshes until it
-     has passed or cleared.
-   - **`rules.py`** gives the deterministic advisory.
-3. **Local models** (`slm/`):
-   - The engine's figures go to every configured model in parallel, and each must answer in a
-     fixed JSON shape.
-   - A weighted vote combines the answers and leans towards caution: a level wins once models
-     holding a third of the weight vote for it or higher.
-   - The result is never below the rules' level, and the rain chance stays within the range the
-     sources give.
-   - Answers that don't fit the shape are dropped. If Ollama is down or every model fails, the
-     rules result stands, so alerts keep working.
-   - Spots where a new event just fired are handled first.
+In `frontend/js`, `views/` holds one file per panel, `map/` hides the two map engines behind one
+interface, and only `api.js` talks to the server. To change the look, see `frontend/STYLING.md`.
+API docs are at `/docs` while the app runs; `/api/status` shows each source and model for
+debugging (the page never does). Two people work on this repo: read `CLAUDE.md` first.
 
-The API is documented at `/docs` while the app runs.
-
-## Frontend
-
-The page is plain HTML, CSS and ES modules, with no build step:
-
-- **`js/api.js`** is the only file that talks to the server.
-- **`js/format.js`** holds the pure display logic.
-- **`js/views/`** has one file per panel.
-- **`styles/tokens.css`** holds every colour, size and font. Replacing those values is all it
-  takes to apply a different design system.
-
-The map uses Leaflet (vendored in `frontend/vendor`) with OpenStreetMap tiles. Please keep the map
-credit visible.
+The small credit on the map is required by the map data licences. Please leave it in place.

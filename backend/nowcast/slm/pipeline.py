@@ -14,7 +14,7 @@ import httpx
 
 from ..config import Settings
 from ..schema import Assessment, FinalAssessment
-from .client import ask_all
+from .client import ask_all, installed
 from .ensemble import synthesize
 
 log = logging.getLogger(__name__)
@@ -44,7 +44,7 @@ class ModelPipeline:
         self.client = client
         self.queue: asyncio.PriorityQueue = asyncio.PriorityQueue()
         self.order = itertools.count()
-        self.status: dict = {"enabled": self.enabled, "last_round": None}
+        self.status: dict = {"enabled": self.enabled, "last_round": None, "installed": None}
 
     @property
     def enabled(self) -> bool:
@@ -53,6 +53,17 @@ class ModelPipeline:
     def submit(self, job: Job) -> None:
         if self.enabled:
             self.queue.put_nowait((0 if job.urgent else 1, next(self.order), job))
+
+    async def probe(self) -> None:
+        """Records which models Ollama has, so the page can show each as online or offline."""
+        if not self.enabled:
+            return
+        client = self.client or httpx.AsyncClient()
+        try:
+            self.status["installed"] = await installed(client, self.settings.ollama_url)
+        finally:
+            if self.client is None:
+                await client.aclose()
 
     async def process(self, job: Job) -> FinalAssessment:
         client = self.client or httpx.AsyncClient(timeout=None)

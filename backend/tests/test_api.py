@@ -1,132 +1,84 @@
-import httpx
 import pytest
-import respx
+from fakes import WET
 from fastapi.testclient import TestClient
-from helpers import NOW, cfg, flat, ramp
-from nowcast.config import Settings
 from nowcast.main import create_app
-from nowcast.providers import geocode
-from nowcast.service import NowcastService
-from nowcast.store import Store
 
-BERLIN = {"name": "Berlin", "country": "Germany", "latitude": 52.52, "longitude": 13.405}
-
-
-class FakeAggregator:
-    def __init__(self):
-        self.status = {"open_meteo": {"ok": True, "error": None, "at": NOW}}
-        self.calls = 0
-
-    def seed(self, series):
-        pass
-
-    async def refresh(self, spots, now):
-        self.calls += 1
-        out = {}
-        for s in spots:
-            calm, drop = flat("GFS"), ramp("ICON", "surface_pressure", {0: 1010.0, 2: 1007.0})
-            for x in (calm, drop):
-                x.spot_id = s.id
-            out[s.id] = [calm, drop]
-        return out
+ALL = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
 
 
 @pytest.fixture
-def setup(tmp_path):
-    settings = Settings(ollama_models=[], db_path=tmp_path / "n.db")
-    service = NowcastService(
-        settings, Store(settings.db_path), cfg(), aggregator=FakeAggregator(), clock=lambda: NOW
+def api(svc):
+    with TestClient(create_app(svc, poll=False)) as client:
+        yield client
+
+
+def test_config_without_a_key_uses_open_maps(api):
+    assert api.get("/api/config").json() == {"map": "open", "rain_tiles": False, "key": ""}
+
+
+def test_config_with_a_key_sends_only_the_browser_key(make_service):
+    svc = make_service(google_key="server-key", google_browser_key="browser-key")
+    with TestClient(create_app(svc, poll=False)) as api:
+        assert api.get("/api/config").json()["key"] == "browser-key"
+
+
+def test_place_flow(api, web):
+    web.rain = dict.fromkeys(ALL, WET)
+    r = api.post("/api/places", json={"name": "Home", "role": "home", "lat": 48.85, "lon": 2.35})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+    state = api.get("/api/state").json()
+    assert state["places"][0]["headline"]["kind"] == "heavy_rain" and len(state["alerts"]) == 1
+    assert api.post(f"/api/alerts/{state['alerts'][0]['id']}/dismiss").status_code == 204
+    assert api.get("/api/state").json()["alerts"] == []
+    assert api.patch(f"/api/places/{pid}", json={"name": "Flat"}).json()["name"] == "Flat"
+    assert api.delete(f"/api/places/{pid}").status_code == 204
+    assert api.delete(f"/api/places/{pid}").json() == {"detail": "That place no longer exists."}
+
+
+def test_bad_input_is_refused(api):
+    assert api.post("/api/places", json={"name": " ", "lat": 1, "lon": 1}).status_code == 422
+    assert api.post("/api/places", json={"name": "x", "lat": 91, "lon": 1}).status_code == 422
+    bad = {"place_id": 1, "kind": "rain", "start": "08:00", "finish": "08:00"}
+    assert api.post("/api/watches", json=bad).status_code == 422
+    assert (
+        api.post("/api/route", json={"stops": [{"name": "a", "lat": 1, "lon": 1}]}).status_code
+        == 422
     )
-    with TestClient(create_app(service, poll=False)) as client:
-        yield client, service
+    assert api.get("/api/search", params={"q": "a"}).status_code == 422
 
 
-def test_spot_without_data(setup):
-    client, _ = setup
-    assert client.get("/api/city").json() == {"city": None, "spots": []}
-    assert client.post("/api/spots", json={"latitude": 1, "longitude": 2}).status_code == 409
-    body = client.put("/api/city", json=BERLIN).json()
-    assert [s["name"] for s in body["spots"]] == ["Center", "North", "South", "East", "West"]
-    rows = client.get("/api/overview").json()["spots"]
-    assert len(rows) == 5 and not any(r["has_data"] for r in rows)
+def test_search_reverse_forecast_and_here(api):
+    assert api.get("/api/search", params={"q": "louvre"}).json()[0]["name"] == "Louvre"
+    assert api.get("/api/reverse", params={"lat": 48.8, "lon": 2.3}).json()["name"] == "Louvre"
+    assert len(api.get("/api/forecast", params={"lat": 48.8, "lon": 2.3}).json()["hours"]) == 24
+    assert api.put("/api/here", json={"lat": 48.8, "lon": 2.3}).json()["role"] == "here"
 
 
-async def test_refresh_analyses_every_spot_and_records_events(setup):
-    client, service = setup
-    client.put("/api/city", json=BERLIN)
-    pin = client.post(
-        "/api/spots", json={"name": "Office", "latitude": 52.5, "longitude": 13.4}
+def test_route_and_trips(api, web):
+    stops = [{"name": "A", "lat": 48.85, "lon": 2.35}, {"name": "B", "lat": 49.2, "lon": 2.35}]
+    assert api.post("/api/route", json={"stops": stops}).json()["departures"]
+    trip = api.post(
+        "/api/trips", json={"name": "Commute", "stops": stops, "depart": "08:30"}
     ).json()
-    await service.refresh()
-    rows = client.get("/api/overview").json()["spots"]
-    assert len(rows) == 6 and all(r["has_data"] for r in rows)
-    first = rows[0]
-    assert first["assessment"]["risk_level"] == "watch"
-    assert first["assessment"]["method"] == "rules"
-    assert first["active_events"] == 1
-
-    detail = client.get(f"/api/spots/{pin['id']}").json()
-    assert detail["spot"]["kind"] == "pin" and len(detail["series"]) == 2
-    assert detail["analysis"]["shifts"][0]["models_agree"][0]["label"] == "ICON"
-    (event,) = detail["events"]
-    assert event["type"] == "ShiftDetected" and event["id"] and event["status"] == "active"
-    assert len(client.get("/api/events?status=active").json()) == 6
-
-    await service.refresh()  # same shift again: updated, not duplicated
-    assert len(client.get("/api/events").json()) == 6
+    assert api.get("/api/state").json()["trips"][0]["next_departure"] > 0
+    assert api.delete(f"/api/trips/{trip['id']}").status_code == 204
+    web.roads = False
+    island = [stops[0], {"name": "C", "lat": 40.0, "lon": -30.0}]
+    r = api.post("/api/route", json={"stops": island})
+    assert r.status_code == 404 and r.json()["detail"] == "No road connects these places."
 
 
-def test_switching_city_and_deleting_pins(setup):
-    client, _ = setup
-    client.put("/api/city", json=BERLIN)
-    pin = client.post("/api/spots", json={"latitude": 52.5, "longitude": 13.4}).json()
-    assert pin["name"] == "Pin 1"
-    client.put("/api/city", json={"name": "Paris", "latitude": 48.85, "longitude": 2.35})
-    assert client.get("/api/city").json()["city"]["name"] == "Paris"
-    assert [c["name"] for c in client.get("/api/cities").json()] == ["Berlin", "Paris"]
-    assert client.delete(f"/api/spots/{pin['id']}").status_code == 204
-    assert client.delete(f"/api/spots/{pin['id']}").status_code == 404
-    assert client.get("/api/spots/9999").status_code == 404
+def test_an_outside_failure_is_told_plainly(api, web):
+    web.fail = {"open_meteo"}
+    r = api.get("/api/forecast", params={"lat": 48.8, "lon": 2.3})
+    assert r.status_code == 502 and "Try again" in r.json()["detail"]
 
 
-def test_rejects_bad_coordinates(setup):
-    client, _ = setup
-    assert client.put("/api/city", json={**BERLIN, "latitude": 95}).status_code == 422
+def test_rain_tiles_only_with_google(api):
+    assert api.get("/api/rain/3/4/2").status_code == 404
 
 
-def test_status_and_page(setup):
-    client, _ = setup
-    s = client.get("/api/status").json()
-    assert s["sources"]["open_meteo"]["ok"] and s["models"]["enabled"] is False
-    assert "<title>Nowcast</title>" in client.get("/").text
-
-
-@respx.mock
-def test_city_search(setup):
-    client, _ = setup
-    respx.get(geocode.URL).mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "results": [
-                    {
-                        "name": "Berlin",
-                        "country": "Germany",
-                        "admin1": "Land Berlin",
-                        "latitude": 52.52,
-                        "longitude": 13.41,
-                    }
-                ]
-            },
-        )
-    )
-    (hit,) = client.get("/api/cities/search?q=berl").json()
-    assert hit["admin1"] == "Land Berlin"
-    assert client.get("/api/cities/search?q=b").json() == []
-
-
-@respx.mock
-def test_city_search_down(setup):
-    client, _ = setup
-    respx.get(geocode.URL).mock(side_effect=httpx.ConnectError("x"))
-    assert client.get("/api/cities/search?q=berlin").status_code == 502
+def test_the_page_and_its_files_are_served_fresh(api):
+    r = api.get("/")
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"

@@ -7,6 +7,7 @@ import httpx
 
 from .config import Settings
 from .providers.base import TIMEOUT, Provider
+from .providers.google import GoogleWeather
 from .providers.open_meteo import OpenMeteo
 from .providers.openweathermap import OpenWeatherMap
 from .providers.weatherapi import WeatherApi
@@ -17,8 +18,9 @@ HOUR = 3600
 
 
 def build_providers(settings: Settings) -> list[Provider]:
-    """Open-Meteo always; the others only when their key is set."""
-    providers: list[Provider] = [OpenMeteo(settings.open_meteo_models)]
+    """Open-Meteo always; the others only when their key is set. Google first when keyed."""
+    providers: list[Provider] = [GoogleWeather(settings.google_key)] if settings.google_key else []
+    providers.append(OpenMeteo(settings.open_meteo_models))
     if settings.weatherapi_key:
         providers.append(WeatherApi(settings.weatherapi_key))
     if settings.openweathermap_key:
@@ -45,6 +47,26 @@ class Aggregator:
         """Restores last good data saved before a restart."""
         for s in series:
             self.last_good.setdefault((s.spot_id, s.key), s)
+
+    async def fetch(self, spots: list[Spot], now: int) -> dict[int, list[Series]]:
+        """Weather for points nobody saved (samples along a road). Not kept as last good."""
+        client = self.client or httpx.AsyncClient(timeout=TIMEOUT)
+        try:
+            results = await asyncio.gather(
+                *(p.fetch(client, spots, now) for p in self.providers), return_exceptions=True
+            )
+        finally:
+            if self.client is None:
+                await client.aclose()
+        out: dict[int, list[Series]] = {s.id: [] for s in spots}
+        for result in results:
+            if not isinstance(result, BaseException):
+                for s in result:
+                    out[s.spot_id].append(s)
+        return out
+
+    def forget(self, spot_id: int) -> None:
+        self.last_good = {k: v for k, v in self.last_good.items() if k[0] != spot_id}
 
     async def refresh(self, spots: list[Spot], now: int) -> dict[int, list[Series]]:
         client = self.client or httpx.AsyncClient(timeout=TIMEOUT)

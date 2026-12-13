@@ -1,20 +1,22 @@
-// A small element builder. Text is always set as text, never parsed as HTML.
-
-export function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value == null || value === false) continue;
-    if (key.startsWith("on")) el.addEventListener(key.slice(2).toLowerCase(), value);
-    else if (key === "class") el.className = value;
-    else el.setAttribute(key, value === true ? "" : value);
+// h("p", { class: "quiet", onclick }, "text", child): text is always inserted as text, never HTML.
+const SVG = "http://www.w3.org/2000/svg";
+function build(el, props, children) {
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
   }
-  for (const child of children.flat()) {
-    if (child == null || child === false) continue;
-    el.append(child instanceof Node ? child : String(child));
-  }
+  el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
   return el;
 }
+export const h = (tag, props, ...children) => build(document.createElement(tag), props, children);
+export const s = (tag, props, ...children) => build(document.createElementNS(SVG, tag), props, children);
 
-export function mount(el, ...children) {
-  el.replaceChildren(...children.flat().filter((c) => c != null && c !== false));
+/** Replace a slot's content, keeping focus and opened details (matched by data-focus). */
+export function fill(slot, ...children) {
+  const key = slot.contains(document.activeElement) ? document.activeElement.dataset.focus : null;
+  const open = [...slot.querySelectorAll("details[open]")].map((d) => d.dataset.focus);
+  slot.replaceChildren(...children.flat(Infinity).filter(Boolean));
+  for (const d of slot.querySelectorAll("details")) d.open = open.includes(d.dataset.focus);
+  if (key) slot.querySelector(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
