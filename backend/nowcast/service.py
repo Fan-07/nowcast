@@ -20,7 +20,16 @@ from .config import Settings
 from .engine.analysis import analyse_spot
 from .engine.events import reconcile
 from .engine.headline import place_headline
-from .engine.journey import Forecaster, Path, depart, departures, join, sample_indexes
+from .engine.journey import (
+    Departure,
+    Forecaster,
+    Path,
+    Road,
+    depart,
+    departures,
+    join,
+    sample_indexes,
+)  # fmt: skip
 from .engine.outlook import day_condition, outlooks
 from .engine.timeline import HOUR
 from .errors import NoRoute, NotFound, PlaceLimit
@@ -30,6 +39,7 @@ from .providers.base import TIMEOUT, SourceError
 from .providers.google import GoogleMaps
 from .providers.open_maps import OpenMaps
 from .providers.open_meteo import fetch_air, fetch_days, lookup_timezone
+from .routing.plan import Plans
 from .schema import FinalAssessment, Series, Spot
 from .slm.facts import build_facts, chance_range
 from .slm.pipeline import Job, ModelPipeline
@@ -42,6 +52,7 @@ TIMELINE_HOURS = 24
 MOVED_KM = 1  # smaller moves of the device do not change its weather
 SAME_PLACE_KM = 0.03
 DAYS_SECONDS = 3600  # the ten-day outlook changes slowly
+MODES = ("drive", "bicycle", "walk")
 ROUTE_SECONDS = 900  # how long a computed road and its traffic stay good
 AGENT = "Nowcast/0.1 (local weather app)"  # public map services refuse anonymous clients
 
@@ -65,7 +76,13 @@ class NowcastService:
         self.maps = (
             GoogleMaps(settings.google_key, self.client)
             if settings.google_key
-            else OpenMaps(settings.photon_url, settings.osrm_url, self.client)
+            else OpenMaps(
+                settings.photon_url,
+                settings.osrm_url,
+                self.client,
+                settings.osrm_bike_url,
+                settings.osrm_foot_url,
+            )
         )
         self.pipeline = ModelPipeline(settings, self._on_model_result, self._is_current)
         self.live = LiveUpdates()
@@ -78,7 +95,9 @@ class NowcastService:
         self._lock = asyncio.Lock()
         self._tasks: list[asyncio.Task] = []
         self._points: dict[tuple, tuple[int, list[Series]]] = {}  # unsaved points' weather
-        self._roads: dict[tuple, tuple[int, Path]] = {}
+        self._roads: dict[tuple, tuple[int, tuple[Path, Road]]] = {}
+        self._at_stops: dict[str, list[dict]] = {}  # weather at each stop, by trip or plan
+        self.plans = Plans(store)
         self._days: dict[tuple, tuple[int, dict]] = {}
         self._zones: dict[tuple, str] = {}
         for p in store.places():
@@ -284,32 +303,44 @@ class NowcastService:
             log.warning("no air quality (%s)", e)
             return None
 
-    async def _road(self, stops: list[dict]) -> Path:
-        key = tuple((round(s["lat"], 5), round(s["lon"], 5)) for s in stops)
+    async def _road(self, stops: list[dict], mode: str = "drive") -> tuple[Path, Road]:
+        key = (mode, *((round(s["lat"], 5), round(s["lon"], 5)) for s in stops))
         now = self.now()
         self._roads = {k: v for k, v in self._roads.items() if now - v[0] < ROUTE_SECONDS}
         if key not in self._roads:
-            legs = await self.maps.route(stops)
-            if not legs or not all(legs):
+            road = await self.maps.route(stops, mode)
+            if not road.legs or not all(road.legs):
                 raise NoRoute
-            self._roads[key] = (now, join(legs))
+            self._roads[key] = (now, (join(road.legs), road))
         return self._roads[key][1]
 
-    async def _journey(self, stops: list[dict]) -> tuple[Path, list[int], Forecaster]:
-        path = await self._road(stops)
+    async def _journey(
+        self, stops: list[dict], mode: str = "drive"
+    ) -> tuple[Path, list[int], Forecaster]:
+        path, _ = await self._road(stops, mode)
         samples = sample_indexes(path)
         series = await self._weather_at([path.points[i] for i in samples])
         return path, samples, Forecaster(series, self.cfg)
 
-    async def route(self, stops: list[dict], around: int | None = None) -> dict:
+    async def route(
+        self, stops: list[dict], around: int | None = None, mode: str = "drive"
+    ) -> dict:
         """around: show departures near this time instead of from now on."""
-        path, samples, forecast = await self._journey(stops)
+        path, samples, forecast = await self._journey(stops, mode)
+        _, road = await self._road(stops, mode)
         offsets, named = _timing(path, samples)
         timezone = await self._timezone(stops[0]["lat"], stops[0]["lon"])
         start = max(self.now(), (around or 0) - 2 * HOUR)
         offset = int(datetime.fromtimestamp(start, ZoneInfo(timezone)).utcoffset().total_seconds())
         return {
+            "mode": mode,
             "timezone": timezone,
+            "traffic": [
+                {"speed": t.speed, "points": [[round(a, 5), round(b, 5)] for a, b in t.points]}
+                for t in road.traffic
+            ],
+            "warnings": road.warnings,
+            "delay": round(road.delay),
             "points": [[round(lat, 5), round(lon, 5)] for lat, lon in path.points],
             "seconds": [round(t) for t in path.seconds],
             "metres": [round(m) for m in path.metres],
@@ -321,6 +352,89 @@ class NowcastService:
             ],
         }
 
+    async def modes(self, stops: list[dict]) -> list[dict]:
+        """Car, bike and on foot side by side: how long, how far, and the worst weather met
+        leaving now. A way that can't be found here says so instead."""
+
+        async def one(mode: str) -> dict:
+            try:
+                path, road = await self._road(stops, mode)
+            except NoRoute:
+                return {"mode": mode, "error": "No way found"}
+            except SourceError as e:
+                return {"mode": mode, "error": f"Directions {e}"}
+            out = {
+                "mode": mode, "seconds": round(path.seconds[-1]), "metres": round(path.metres[-1]),
+                "delay": round(road.delay),
+                "points": [[round(a, 5), round(b, 5)] for a, b in path.points[:: max(1, len(path.points) // 200)]],
+            }  # fmt: skip
+            if found := await self._along(stops, mode, self.now()):
+                departure, _ = found
+                out |= {"condition": departure.condition, "chance": departure.chance}
+            return out
+
+        return list(await asyncio.gather(*(one(m) for m in MODES)))
+
+    async def _along(
+        self, stops: list[dict], mode: str, leaves: int
+    ) -> tuple[Departure, list[dict]] | None:
+        """The weather met leaving at `leaves`, and at each stop on arrival."""
+        try:
+            path, samples, forecast = await self._journey(stops, mode)
+        except (SourceError, NoRoute) as e:
+            log.warning("could not look along a road (%s)", e or type(e).__name__)
+            return None
+        offsets, named = _timing(path, samples)
+        if not (found := depart(forecast, offsets, named, leaves)):
+            return None
+        at_stops = [
+            {"at": int(leaves + offsets[k])}
+            | found.samples[k].model_dump(include={"condition", "temperature", "is_day"})
+            for k in sorted(named)
+        ]
+        return found, at_stops
+
+    # --- the movement plan being followed now -----------------------------------------------
+
+    async def start_plan(self, name: str, stops: list[dict], mode: str) -> dict:
+        self.watcher.forget("plan")
+        self.plans.start(name, stops, mode, self.now())
+        await self.check_plan()
+        return self.plan()
+
+    async def change_plan(self, stops: list[dict]) -> dict | None:
+        """With fewer than two stops left there is nowhere to go, so the plan ends."""
+        if not self.plans.get():
+            raise NotFound("movement plan")
+        if len(stops) < 2:
+            self.end_plan()
+            return None
+        self.plans.change(stops)
+        await self.check_plan()
+        return self.plan()
+
+    def end_plan(self) -> None:
+        self.plans.end()
+        self._at_stops.pop("plan", None)
+        self.watcher.forget("plan")
+
+    def plan(self) -> dict | None:
+        plan = self.plans.get()
+        return plan and plan | {"at_stops": self._at_stops.get("plan")}
+
+    async def check_plan(self) -> None:
+        """A plan leaves now, every time it is checked."""
+        if not (plan := self.plans.get()):
+            return
+        found = await self._along(plan["stops"], plan["mode"], self.now())
+        if not found or not self.plans.get():
+            return
+        departure, self._at_stops["plan"] = found
+        self.watcher.settle(
+            "plan", plan["started_at"], plan["name"], departure.headline, departure.arrive
+        )
+        self.live.publish()
+
     # --- recurring trips ---------------------------------------------------------------------
 
     async def save_trip(self, trip_id: int | None, body: dict) -> dict:
@@ -329,6 +443,7 @@ class NowcastService:
         first = body["stops"][0]
         body["timezone"] = await self._timezone(first["lat"], first["lon"])
         if trip_id:
+            self._at_stops.pop(f"trip:{trip_id}", None)
             self.store.update_trip(trip_id, **body)
             self.store.delete_alert(f"trip:{trip_id}")
         else:
@@ -340,27 +455,27 @@ class NowcastService:
         if not self.store.trip(trip_id):
             raise NotFound("trip")
         self.store.delete_trip(trip_id)
+        self._at_stops.pop(f"trip:{trip_id}", None)
         self.watcher.forget(f"trip:{trip_id}")
 
     async def check_trips(self) -> None:
-        """Look along the road of every trip that leaves within the nowcast window."""
+        """Look along the road of every trip leaving within a day, for the weather at its stops.
+        Only one leaving within the nowcast window can raise an alert. Later trips cost nothing."""
         now, lead = self.now(), self.cfg["window"]["lead_hours"] * HOUR
         for trip in self.store.trips():
             leaves = self._next_departure(trip)
-            if leaves > now + lead:
+            if leaves > now + TIMELINE_HOURS * HOUR:
+                self._at_stops.pop(f"trip:{trip['id']}", None)
                 continue
-            try:
-                path, samples, forecast = await self._journey(trip["stops"])
-            except (SourceError, NoRoute) as e:
-                log.warning("could not check a trip (%s)", e or type(e).__name__)
+            found = await self._along(trip["stops"], trip["mode"], leaves)
+            if not found or not self.store.trip(trip["id"]):
                 continue
-            if not self.store.trip(trip["id"]):
-                continue
-            offsets, named = _timing(path, samples)
-            if found := depart(forecast, offsets, named, leaves):
+            departure, self._at_stops[f"trip:{trip['id']}"] = found
+            if leaves <= now + lead:
                 self.watcher.settle(
-                    f"trip:{trip['id']}", leaves, trip["name"], found.headline, found.arrive
+                    f"trip:{trip['id']}", leaves, trip["name"], departure.headline, departure.arrive
                 )
+        await self.check_plan()
         self.live.publish()
 
     def _next_departure(self, trip: dict) -> int:
@@ -396,11 +511,19 @@ class NowcastService:
                 | _forecast(hours, self.watcher.headline(p["id"], hours))
                 | {"updated_at": fetched}
             )
-        trips = [t | {"next_departure": self._next_departure(t)} for t in self.store.trips()]
+        trips = [
+            t
+            | {
+                "next_departure": self._next_departure(t),
+                "at_stops": self._at_stops.get(f"trip:{t['id']}"),
+            }
+            for t in self.store.trips()
+        ]
         return {
             "now": self.now(),
             "places": places,
             "trips": trips,
+            "plan": self.plan(),
             "watches": self.store.watches(),
             "alerts": [
                 {k: a[k] for k in ("id", "subject", "label", "created_at")}

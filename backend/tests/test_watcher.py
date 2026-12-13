@@ -94,8 +94,9 @@ async def test_a_trip_is_checked_along_its_road_at_its_departure_time(svc, web):
     assert alerts(svc) == []
 
 
-async def test_a_trip_outside_the_window_costs_no_lookups(svc, web):
-    await svc.save_trip(None, TRIP | {"depart": clock_at(NOW + 10 * HOUR)})
+async def test_a_trip_more_than_a_day_away_costs_no_lookups(svc, web):
+    later = (datetime.fromtimestamp(NOW, ZoneInfo("Europe/Paris")).weekday() + 3) % 7
+    await svc.save_trip(None, TRIP | {"depart": clock_at(NOW + HOUR), "days": str(later)})
     assert web.count("router.project-osrm.org") == 0 and alerts(svc) == []
 
 

@@ -25,11 +25,14 @@ export async function createMap(box, { palette, onTap, onMove, padding }) {
   });
 
   const under = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
-  map.addSource("route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
-  const layer = (id, paint) => map.addLayer({ id, type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint }, under);
+  const empty = { type: "FeatureCollection", features: [] };
+  for (const source of ["ghosts", "route", "traffic"]) map.addSource(source, { type: "geojson", data: empty });
+  const layer = (id, paint, source = "route") => map.addLayer({ id, type: "line", source, layout: { "line-cap": "round", "line-join": "round" }, paint }, under);
+  layer("ghost-line", { "line-color": palette.ghost, "line-width": 4, "line-opacity": 0.55, "line-dasharray": [1, 1.6] }, "ghosts");
   layer("route-glow", { "line-color": ["get", "color"], "line-width": zoomed(6, 22), "line-blur": zoomed(4, 18), "line-opacity": 0.55 });
   layer("route-edge", { "line-color": palette.land, "line-width": 9 });
   layer("route-line", { "line-color": ["get", "color"], "line-width": 5 });
+  layer("traffic-line", { "line-color": ["get", "color"], "line-width": 3 }, "traffic");
 
   map.on("click", (e) => onTap({ lat: e.lngLat.lat, lon: e.lngLat.wrap().lng }));
   map.on("moveend", (e) => e.originalEvent && onMove(center()));
@@ -57,6 +60,8 @@ export async function createMap(box, { palette, onTap, onMove, padding }) {
       }
     },
     road: (parts) => map.getSource("route").setData({ type: "FeatureCollection", features: parts.map((p) => line(p, palette.weather)) }),
+    ghosts: (lines) => map.getSource("ghosts").setData({ type: "FeatureCollection", features: lines.map((points) => line({ points }, () => palette.ghost)) }),
+    traffic: (stretches) => map.getSource("traffic").setData({ type: "FeatureCollection", features: stretches.map((t) => line({ condition: t.speed, points: t.points }, (speed) => palette.traffic[speed])) }),
     rain() {}, // imagery needs a Google key
     fit(points) {
       const bounds = new maplibre.LngLatBounds();

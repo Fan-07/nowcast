@@ -9,9 +9,8 @@ apply. The rules are in `CLAUDE.md`.
 ## Nowcast, directions and geopositional data (Fan-07)
 
 ### Working on now
-- 2026-12-13: Branch `nowcast/map-redesign`: the dark-map redesign (places, routes, trips,
-  watches, Google Maps or open map data). It builds on `nowcast/movement-plan-ui` and replaces
-  that branch's movement plan and four-panel page, so its pull request supersedes #1.
+- 2026-12-13: Branch `nowcast/routes-and-location`: car, bike and walking routes, Google traffic
+  on the route, the movement plan, and a reliable location button.
 
 ### Changed recently (things the other side may use)
 - 2026-12-13, on `nowcast/map-redesign`:
@@ -31,6 +30,12 @@ apply. The rules are in `CLAUDE.md`.
     use its own subject prefix (for example `distress:…`) to share the same banner and chime.
 
 ### Heads-up / possible conflicts
+- 2026-12-13, branch `nowcast/routes-and-location`: routes take a `mode` (`drive`, `bicycle`,
+  `walk`). `maps.route(stops, mode)` now returns a `Road` (`engine/journey.py`) instead of a list
+  of legs. New: `POST /api/route/modes`, and `POST/PUT/DELETE /api/plan` for the movement plan,
+  whose table lives in `routing/plan.py`. `/api/state` gains `plan`, and trips gain `mode` and
+  `at_stops`. The database is now version 3 (trips got a `mode` column; old trips go by car).
+  `/api/config` gains `https_port`. `row()` in `components/parts.js` takes an optional `onRemove`.
 - 2026-12-13: The page now opens on a **weather home screen** (`js/views/weather.js`,
   `js/views/places.js`, `js/components/cards.js`, `styles/components/weather.css`,
   `styles/transitions.css`). The map is "map mode"; `main.js` switches between them with

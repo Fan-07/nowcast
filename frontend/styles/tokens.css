@@ -1,6 +1,7 @@
 /* Every colour, font, size and radius. Nothing else in the app contains a raw one.
    The map and weather colours are also read by js/map/palette.js to paint the map. */
 @font-face { font-family: "Doto"; src: url("../fonts/doto.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 @font-face { font-family: "Google Sans Flex"; src: url("../fonts/google-sans-flex.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 
 :root {
@@ -8,14 +9,19 @@
 
   /* Surfaces and text */
   --ground: #000000;
-  --surface: #101012;
-  --surface-raised: #1b1b1d;
+  --surface: #0a0a0a;
+  --surface-raised: #18181a;
   --surface-press: #2a2a2d;
   --ink: #ffffff;
   --ink-soft: #a3a3a8;
   --ink-inverse: #000000;
   --dot-unlit: #2c2c30;
   --shadow: 0 8px 32px rgb(0 0 0 / 0.6);
+  --hairline: rgb(255 255 255 / 0.12);
+
+  /* Signals: kept for weather that is turning and for trouble on the road, nothing else */
+  --signal-amber: #ffb020;
+  --signal-crimson: #ff2d4b;
 
   /* Weather icons */
   --icon-sun: #f9b410;
@@ -47,10 +53,12 @@
   --map-border: #4a4a50;
   --map-label: #77777d;
   --map-label-strong: #b4b4ba;
+  --map-ghost: #8a8a90;
 
   /* Type */
   --font-body: "Google Sans Flex", system-ui, sans-serif;
   --font-dots: "Doto", "Google Sans Flex", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --size-s: 0.8125rem;
   --size-m: 0.9375rem;
   --size-l: 1.1875rem;

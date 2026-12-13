@@ -63,9 +63,11 @@ async def test_naming_a_point_skips_plus_codes(web):
 
 async def test_google_steps_are_stretched_to_include_traffic(web):
     async with httpx.AsyncClient() as client:
-        (leg,) = await GoogleMaps("g-key", client).route(
-            [{"lat": 48.85, "lon": 2.35}, {"lat": 48.9, "lon": 2.45}]
-        )
+        (leg,) = (
+            await GoogleMaps("g-key", client).route(
+                [{"lat": 48.85, "lon": 2.35}, {"lat": 48.9, "lon": 2.45}]
+            )
+        ).legs
     assert [s.seconds for s in leg] == [480, 720]
     assert leg[0].points == [(48.85, 2.35), (48.9, 2.35)] and leg[1].maneuver == "turn_right"
 
@@ -83,9 +85,11 @@ async def test_open_search_and_naming(web):
 
 async def test_open_route_has_readable_directions(web):
     async with httpx.AsyncClient() as client:
-        (leg,) = await OpenMaps(*OPEN, client).route(
-            [{"lat": 48.85, "lon": 2.35}, {"lat": 48.95, "lon": 2.35}]
-        )
+        (leg,) = (
+            await OpenMaps(*OPEN, client).route(
+                [{"lat": 48.85, "lon": 2.35}, {"lat": 48.95, "lon": 2.35}]
+            )
+        ).legs
     assert [s.instruction for s in leg] == ["Turn left onto Main Road", "Arrive"]
 
 

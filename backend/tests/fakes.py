@@ -3,6 +3,7 @@
 Use with respx: `respx.route().mock(side_effect=web.handle)`.
 """
 
+import json
 from datetime import UTC, datetime
 from itertools import pairwise
 
@@ -140,8 +141,9 @@ class FakeWeb:
     def __init__(self):
         self.rain: dict[str, list[float]] = {}  # model -> mm per hour from BASE - 3 h
         self.roads = True
-        self.fail: set[str] = set()  # "google", "minutes", "open_meteo"
+        self.fail: set[str] = set()  # "google", "minutes", "open_meteo", "air", "bicycle", "walk"
         self.calls: list[httpx.Request] = []
+        self.route_asks: list[dict] = []  # bodies sent to Google Routes
 
     def count(self, host: str) -> int:
         return sum(r.url.host == host for r in self.calls)
@@ -159,6 +161,11 @@ class FakeWeb:
             return httpx.Response(200, json={"features": [] if q.get("q") == "Nowhere" else PHOTON})
         if host == "router.project-osrm.org":
             return self.osrm(path)
+        if host == "routing.openstreetmap.de":
+            walking = "foot" in path
+            if ("walk" if walking else "bicycle") in self.fail:
+                return httpx.Response(400, json={"code": "NoRoute"})
+            return self.osrm(path, kmh=5 if walking else 15)
         if host.endswith("googleapis.com"):
             return self.google(request, path, q)
         raise AssertionError(f"unexpected call: {request.url}")
@@ -193,8 +200,8 @@ class FakeWeb:
             places.append({"hourly": hourly})
         return httpx.Response(200, json=places if len(places) > 1 else places[0])
 
-    def osrm(self, path: str) -> httpx.Response:
-        """Straight roads at 60 km/h, one step per leg plus an arrival."""
+    def osrm(self, path: str, kmh: float = 60) -> httpx.Response:
+        """Straight roads at 60 km/h (or `kmh`), one step per leg plus an arrival."""
         if not self.roads:
             return httpx.Response(400, json={"code": "NoRoute", "message": "Impossible route"})
         stops = [[float(v) for v in p.split(",")] for p in path.split("/")[-1].split(";")]
@@ -209,7 +216,7 @@ class FakeWeb:
                     "steps": [
                         {
                             "geometry": {"coordinates": line},
-                            "duration": metres / 1000 * 60,
+                            "duration": metres / 1000 * 3600 / kmh,
                             "distance": metres,
                             "name": "Main Road",
                             "maneuver": {"type": "turn", "modifier": "left"},
@@ -234,7 +241,30 @@ class FakeWeb:
             return httpx.Response(400, json={"error": {"message": "unsupported region"}})
         if "/mapTiles/" in path:
             return httpx.Response(200, content=b"png")
+        if path.endswith("v2:computeRoutes"):
+            return self.google_route(request)
         for end, answer in GOOGLE.items():
             if path.endswith(end):
                 return httpx.Response(200, json=answer)
         raise AssertionError(f"unexpected Google call: {path}")
+
+    def google_route(self, request: httpx.Request) -> httpx.Response:
+        """By car the second half is jammed and the trip runs 4 minutes late; walking is
+        the same road with no traffic; cycling finds nothing."""
+        body = json.loads(request.content)
+        self.route_asks.append(body)
+        if body["travelMode"] == "BICYCLE":
+            return httpx.Response(200, json={})
+        route = dict(GOOGLE["v2:computeRoutes"]["routes"][0])
+        if body["travelMode"] == "DRIVE":
+            route |= {
+                "duration": "1200s",
+                "staticDuration": "960s",
+                "warnings": ["This route has tolls."],
+                "polyline": {"geoJsonLinestring": {"coordinates": [[2.35, 48.85], [2.35, 48.9], [2.45, 48.9]]}},
+                "travelAdvisory": {"speedReadingIntervals": [
+                    {"endPolylinePointIndex": 1, "speed": "NORMAL"},
+                    {"startPolylinePointIndex": 1, "endPolylinePointIndex": 2, "speed": "TRAFFIC_JAM"},
+                ]},
+            }  # fmt: skip
+        return httpx.Response(200, json={"routes": [route]})

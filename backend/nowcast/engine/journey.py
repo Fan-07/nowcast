@@ -1,6 +1,6 @@
 """Weather along a road: where you will be when, and what the sky does there at that moment."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 
 from pydantic import BaseModel
@@ -24,6 +24,24 @@ class Step:
     metres: float
     instruction: str = ""
     maneuver: str = ""
+
+
+@dataclass
+class Traffic:
+    """A stretch of road slower than usual right now."""
+
+    speed: str  # "slow" or "jam"
+    points: list[Point]
+
+
+@dataclass
+class Road:
+    """One way between the stops, as the maps service gives it."""
+
+    legs: list[list[Step]]
+    traffic: list[Traffic] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    delay: float = 0  # seconds slower than with empty roads
 
 
 @dataclass

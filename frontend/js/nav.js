@@ -106,3 +106,38 @@ export function arrow(maneuver = "") {
   if (!side) return "straight";
   return m.includes("slight") || /keep|ramp|fork|merge/.test(m) ? `slight-${side}` : `turn-${side}`;
 }
+
+/** The weather at each stop on arrival, leaving at `departure`: [{ at, condition, temperature, is_day }]. */
+export function stopWeather(route, departure) {
+  if (!departure) return [];
+  return route.stops.map((index) => {
+    const k = route.samples.indexOf(index), met = departure.samples[k];
+    return met && { at: departure.at + route.seconds[index], condition: met.condition, temperature: met.temperature, is_day: met.is_day };
+  });
+}
+
+const HAZARD_SLOW_METRES = 500; // a short slow patch is not worth a marker
+
+/** Length of a line of [lat, lon] points, in metres. */
+export function lineMetres(points) {
+  let total = 0;
+  for (let i = 1; i < points.length; i++) total += onSegment(points[i], points[i - 1], points[i - 1]).offset;
+  return total;
+}
+
+/** Traffic worth a marker: every jam, and slow stretches long enough to matter. Each is placed
+ * halfway along its stretch and named after the road the directions take there. */
+export function hazards(route) {
+  return (route.traffic ?? []).flatMap((t, i) => {
+    const metres = lineMetres(t.points);
+    if (t.speed !== "jam" && metres < HAZARD_SLOW_METRES) return [];
+    let walked = 0, middle = t.points[0];
+    for (let k = 1; k < t.points.length && walked < metres / 2; k++) {
+      walked += onSegment(t.points[k], t.points[k - 1], t.points[k - 1]).offset;
+      middle = t.points[k];
+    }
+    const at = locate(route, middle), step = route.steps.findLast((s) => s.index <= at.index);
+    const road = step?.instruction.match(/\b(?:onto|on|along|toward)\s+(.+?)(?:\s+toward\b.*)?$/i)?.[1];
+    return [{ key: `h${i}`, speed: t.speed, lat: middle[0], lon: middle[1], metres, road }];
+  });
+}

@@ -12,7 +12,7 @@ from pathlib import Path
 from .engine.headline import Headline
 from .schema import FinalAssessment, Series, ShiftDetected, SpotAnalysis
 
-VERSION = 2  # 1 was the city-and-spots layout
+VERSION = 3  # 1 was the city-and-spots layout; 3 gave trips a way of travelling
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS places (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, role TEXT NOT NULL DEFAULT '',
@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_by_spot ON events (spot_id, status);
 CREATE TABLE IF NOT EXISTS trips (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, stops TEXT NOT NULL,
-    depart TEXT NOT NULL, days TEXT NOT NULL, timezone TEXT NOT NULL
+    depart TEXT NOT NULL, days TEXT NOT NULL, timezone TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'drive'
 );
 CREATE TABLE IF NOT EXISTS watches (
     id INTEGER PRIMARY KEY AUTOINCREMENT, place_id INTEGER NOT NULL REFERENCES places(id) ON DELETE CASCADE,
@@ -94,6 +95,10 @@ class Store:
             f"PRAGMA foreign_keys = OFF; BEGIN; {drop} {SCHEMA}"
             f" PRAGMA user_version = {VERSION}; COMMIT; PRAGMA foreign_keys = ON;"
         )
+        trip_columns = {r[1] for r in self.db.execute("PRAGMA table_info(trips)")}
+        if "mode" not in trip_columns:
+            self.db.execute("ALTER TABLE trips ADD COLUMN mode TEXT NOT NULL DEFAULT 'drive'")
+            self.db.commit()
         for p in old:
             self.insert_place(p["name"], "", p["lat"], p["lon"], p["timezone"] or "UTC")
 
@@ -270,20 +275,24 @@ class Store:
         return next((t for t in self.trips() if t["id"] == trip_id), None)
 
     def insert_trip(
-        self, name: str, stops: list[dict], depart: str, days: str, timezone: str
-    ) -> dict:
+        self, name: str, stops: list[dict], depart: str, days: str, timezone: str,
+        mode: str = "drive",
+    ) -> dict:  # fmt: skip
         new = self._run(
-            "INSERT INTO trips (name, stops, depart, days, timezone) VALUES (?, ?, ?, ?, ?)",
-            (name, json.dumps(stops), depart, days, timezone),
+            "INSERT INTO trips (name, stops, depart, days, timezone, mode)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (name, json.dumps(stops), depart, days, timezone, mode),
         ).lastrowid
         return self.trip(new)
 
     def update_trip(
-        self, trip_id: int, name: str, stops: list[dict], depart: str, days: str, timezone: str
-    ) -> None:
+        self, trip_id: int, name: str, stops: list[dict], depart: str, days: str, timezone: str,
+        mode: str = "drive",
+    ) -> None:  # fmt: skip
         self._run(
-            "UPDATE trips SET name = ?, stops = ?, depart = ?, days = ?, timezone = ? WHERE id = ?",
-            (name, json.dumps(stops), depart, days, timezone, trip_id),
+            "UPDATE trips SET name = ?, stops = ?, depart = ?, days = ?, timezone = ?, mode = ?"
+            " WHERE id = ?",
+            (name, json.dumps(stops), depart, days, timezone, mode, trip_id),
         )
 
     def delete_trip(self, trip_id: int) -> None:

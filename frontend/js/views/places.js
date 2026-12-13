@@ -15,7 +15,8 @@ export function placesView(app) {
         h("span", { class: "place-pill__icon" }, hour && icon(hour.condition, { isDay: hour.is_day })),
         h("span", { class: "row__text" }, h("strong", { class: "place-pill__name" }, app.nameOf(p)), h("span", null, p.headline ? headlineText(p.headline, "place") : hour ? conditionName(hour.condition, hour.is_day) : "No forecast right now"), day && h("span", null, `${degrees(day.high)} ${degrees(day.low)}`)),
         hour && h("span", { class: "place-pill__now" }, degrees(hour.temperature))),
-      p.role !== "here" && iconButton("edit", `Edit ${p.name}`, () => app.go("editPlace", { id: p.id })));
+      p.role !== "here" && iconButton("edit", `Edit ${p.name}`, () => app.go("editPlace", { id: p.id })),
+      p.role !== "here" && iconButton("close", `Remove ${p.name}`, () => app.act(async () => { await app.api.removePlace(p.id); await app.reload(); app.say(`${p.name} removed.`); })));
   };
   return {
     el,
@@ -23,7 +24,7 @@ export function placesView(app) {
       const here = server.places.find((p) => p.role === "here"), saved = server.places.filter((p) => p.role !== "here");
       app.fill(el, panelHead("Places", app.back),
         h("h2", { class: "places__head" }, icon("locate"), "Current location"),
-        here ? h("ul", { class: "places__list" }, card(here)) : h("div", { class: "actions" }, button("Use my location", () => app.act(app.locate))),
+        here ? h("ul", { class: "places__list" }, card(here)) : h("div", { class: "actions" }, button("Use my location", app.locate)),
         saved.length > 0 && [h("h2", { class: "places__head" }, icon("pin"), "Saved places"), h("ul", { class: "places__list" }, saved.map(card))],
         h("button", { class: "fab", type: "button", "aria-label": "Search for a place", title: "Search for a place", "data-focus": "fab", onclick: () => app.go("lookup") }, icon("search")));
     },
