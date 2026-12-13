@@ -2,6 +2,9 @@
 // location button is pressed, then keeps following for as long as the page is open.
 
 const ASK = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
+// Computers without GPS are often slow to give a precise fix, so a timed-out precise ask is
+// followed by one rough ask (Wi-Fi or network based) that may reuse a recent position.
+const ROUGH = { enableHighAccuracy: false, timeout: 20000, maximumAge: 300000 };
 const FOLLOW = { enableHighAccuracy: true, maximumAge: 5000 };
 
 /** What went wrong, and what to do about it. `secure` is the https address, when there is one. */
@@ -29,8 +32,10 @@ const toPosition = ({ coords: c }) => ({ lat: c.latitude, lon: c.longitude, accu
 /**
  * onFix(position) runs on every new position; onState(state) on every change of state:
  * "idle", "asking", "on" (following), "blocked" or "failed".
+ * fallback(), when given, is asked for a rough { lat, lon, accuracy } when the browser cannot
+ * find the device (not when location is blocked); it resolves to null when it cannot either.
  */
-export function createLocator({ onFix, onState }) {
+export function createLocator({ onFix, onState, fallback }) {
   let state = "idle", watching = null, asking = null;
   const listeners = new Set();
   const set = (next) => { if (next !== state) onState((state = next)); };
@@ -65,9 +70,16 @@ export function createLocator({ onFix, onState }) {
     if (!navigator.geolocation) return Promise.resolve({ reason: "unsupported" });
     asking ??= new Promise((done) => {
       set("asking");
-      navigator.geolocation.getCurrentPosition(
-        (p) => { asking = null; set("on"); follow(); done({ position: fixed(p) }); },
-        (e) => { asking = null; const reason = REASONS[e.code] ?? "unavailable"; set(reason === "denied" ? "blocked" : "failed"); done({ reason }); },
+      const found = (p) => { asking = null; set("on"); follow(); done({ position: fixed(p) }); };
+      const failed = (e) => { asking = null; const reason = REASONS[e.code] ?? "unavailable"; set(reason === "denied" ? "blocked" : "failed"); done({ reason }); };
+      // Last resort: where the internet connection is. Following keeps trying for a real fix.
+      const guess = async (e) => {
+        const position = await fallback?.().catch(() => null);
+        if (!position) return failed(e);
+        asking = null; set("on"); follow(); done({ position: fixed({ coords: { latitude: position.lat, longitude: position.lon, accuracy: position.accuracy } }) });
+      };
+      navigator.geolocation.getCurrentPosition(found,
+        (e) => (e.code === 1 ? failed(e) : navigator.geolocation.getCurrentPosition(found, guess, ROUGH)),
         ASK);
     });
     return asking;

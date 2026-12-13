@@ -28,6 +28,7 @@ export const api = {
   search: (q, near, session) => call(`/search?${query({ q, lat: near?.lat, lon: near?.lon, session })}`),
   resolve: (ref, session) => call(`/search/${encodeURIComponent(ref)}?${query({ session })}`),
   reverse: ({ lat, lon }) => call(`/reverse?${query({ lat, lon })}`),
+  roughHere: () => call("/here/rough"),
   forecast: ({ lat, lon }) => call(`/forecast?${query({ lat, lon })}`),
   days: ({ lat, lon }) => call(`/days?${query({ lat, lon })}`),
   here: (lat, lon) => call("/here", "PUT", { lat, lon }),

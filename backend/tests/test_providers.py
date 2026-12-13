@@ -4,7 +4,7 @@ import respx
 from helpers import NOW, spot
 from nowcast.aggregator import Aggregator, build_providers
 from nowcast.config import Settings
-from nowcast.providers import open_meteo, openweathermap, weatherapi
+from nowcast.providers import met_norway, open_meteo, openweathermap, weatherapi
 
 T0 = NOW - NOW % 3600
 MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]
@@ -107,9 +107,14 @@ def test_openweathermap_converts_units_and_steps():
 
 
 def test_secondary_sources_only_with_keys():
-    assert [p.name for p in build_providers(Settings())] == ["open_meteo"]
+    assert [p.name for p in build_providers(Settings())] == ["open_meteo", "met_norway"]
     both = Settings(weatherapi_key="a", openweathermap_key="b")
-    assert [p.name for p in build_providers(both)] == ["open_meteo", "weatherapi", "openweathermap"]
+    assert [p.name for p in build_providers(both)] == [
+        "open_meteo",
+        "met_norway",
+        "weatherapi",
+        "openweathermap",
+    ]
 
 
 @respx.mock
@@ -158,3 +163,147 @@ async def test_one_failing_source_does_not_stop_others():
 @pytest.mark.parametrize("owm_id,code", [(211, 95), (301, 53), (800, 0), (741, 45), (None, None)])
 def test_owm_codes(owm_id, code):
     assert openweathermap.wmo(owm_id) == code
+
+
+# --- MET Norway ------------------------------------------------------------------------------
+
+
+def _iso(t: int) -> str:
+    from datetime import UTC, datetime
+
+    return datetime.fromtimestamp(t, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def met_payload(hours=range(-4, 8), six_hourly=()):
+    rows = []
+    for h in hours:
+        t = T0 + h * 3600
+        rows.append(
+            {
+                "time": _iso(t),
+                "data": {
+                    "instant": {
+                        "details": {
+                            "air_temperature": 10.0 + h,
+                            "air_pressure_at_sea_level": 1010.0,
+                            "wind_speed": 5.0,
+                            "cloud_area_fraction": 80.0,
+                            "relative_humidity": 70.0,
+                        }
+                    },
+                    "next_1_hours": {
+                        "summary": {"symbol_code": "heavyrain" if h == 1 else "cloudy_day"},
+                        "details": {"precipitation_amount": 4.0 if h == 1 else 0.0},
+                    },
+                },
+            }
+        )
+    for h in six_hourly:
+        rows.append(
+            {
+                "time": _iso(T0 + h * 3600),
+                "data": {
+                    "instant": {"details": {"air_temperature": -2.0}},
+                    "next_6_hours": {
+                        "summary": {"symbol_code": "snow"},
+                        "details": {"precipitation_amount": 3.0, "air_temperature_min": -5.0},
+                    },
+                },
+            }
+        )
+    return {"properties": {"timeseries": rows}}
+
+
+def test_met_norway_rain_belongs_to_the_hour_it_ends():
+    s = met_norway.parse(met_payload(), spot(), NOW)
+    assert s.key == "met_norway:forecast" and s.label == "MET Norway"
+    by_time = {r.valid_at: r for r in s.hourly}
+    assert by_time[T0 + 2 * 3600].precipitation == 4.0  # the 01:00-02:00 hour
+    assert by_time[T0 + 2 * 3600].weather_code == 65
+    assert by_time[T0 + 3600].precipitation == 0.0
+    r = by_time[T0]
+    assert r.wind_speed_10m == 18.0 and r.pressure_msl == 1010.0 and r.is_day == 1.0
+    assert s.current.valid_at == T0
+    assert min(by_time) == T0 - 2 * 3600  # nothing older than three hours before now
+
+
+def test_met_norway_codes():
+    assert met_norway.code_for("lightrainshowers_night") == 80
+    assert met_norway.code_for("heavyrainandthunder") == 95
+    assert met_norway.code_for("clearsky_day") == 0
+    assert met_norway.code_for(None) is None
+
+
+def test_met_norway_days_add_up_rain_and_extremes():
+    rows = met_norway.days(met_payload(six_hourly=[30, 36]), "UTC", NOW)
+    assert rows[0]["high"] >= 10.0 and rows[0]["chance"] is None
+    total = sum(r["rain"] for r in rows)
+    assert total == 4.0 + 3.0 + 3.0
+    assert min(r["low"] for r in rows) == -5.0
+    assert any(r["code"] == 73 for r in rows)
+
+
+@respx.mock
+async def test_met_norway_request_names_the_app_and_keeps_four_decimals():
+    route = respx.get(met_norway.URL).mock(return_value=httpx.Response(200, json=met_payload()))
+    async with httpx.AsyncClient() as client:
+        out = await met_norway.MetNorway().fetch(client, [spot()], NOW)
+    request = route.calls[0].request
+    assert request.headers["user-agent"].startswith("nowcast/")
+    assert request.url.params["lat"] == "52.5000"
+    assert len(out) == 1
+
+
+@respx.mock
+async def test_open_meteo_rests_after_its_daily_limit():
+    route = respx.get(open_meteo.URL).mock(return_value=httpx.Response(429, json={}))
+    source = open_meteo.OpenMeteo(MODELS)
+    async with httpx.AsyncClient() as client:
+        with pytest.raises(httpx.HTTPStatusError):
+            await source.fetch(client, [spot()], NOW)
+        with pytest.raises(Exception, match="resting"):
+            await source.fetch(client, [spot()], NOW + 600)
+    assert route.call_count == 1
+
+
+# --- rough position from the connection ------------------------------------------------------
+
+
+@respx.mock
+async def test_rough_position_asks_about_our_own_address_for_local_pages():
+    from nowcast.providers import ip_location
+
+    route = respx.get("https://ipwho.is/").mock(
+        return_value=httpx.Response(
+            200, json={"success": True, "latitude": 27.7, "longitude": 85.3}
+        )
+    )
+    async with httpx.AsyncClient() as client:
+        found = await ip_location.locate_ip(client, "127.0.0.1")
+    assert found == {"lat": 27.7, "lon": 85.3, "accuracy": ip_location.ROUGH_METRES}
+    assert route.called
+
+
+@respx.mock
+async def test_rough_position_tries_the_next_service():
+    from nowcast.providers import ip_location
+
+    respx.get("https://ipwho.is/8.8.8.8").mock(return_value=httpx.Response(429, json={}))
+    respx.get("https://ipapi.co/8.8.8.8/json/").mock(
+        return_value=httpx.Response(200, json={"latitude": 1.5, "longitude": 2.5})
+    )
+    async with httpx.AsyncClient() as client:
+        found = await ip_location.locate_ip(client, "8.8.8.8")
+    assert (found["lat"], found["lon"]) == (1.5, 2.5)
+
+
+@respx.mock
+async def test_rough_position_fails_when_nobody_knows():
+    from nowcast.providers import ip_location
+    from nowcast.providers.base import SourceError
+
+    respx.get("https://ipwho.is/").mock(return_value=httpx.Response(200, json={"success": False}))
+    respx.get("https://ipapi.co/json/").mock(return_value=httpx.Response(200, json={"error": True}))
+    async with httpx.AsyncClient() as client:
+        with pytest.raises(SourceError):
+            await ip_location.locate_ip(client, "10.0.0.5")

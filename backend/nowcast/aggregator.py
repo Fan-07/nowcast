@@ -8,6 +8,7 @@ import httpx
 from .config import Settings
 from .providers.base import TIMEOUT, Provider
 from .providers.google import GoogleWeather
+from .providers.met_norway import MetNorway
 from .providers.open_meteo import OpenMeteo
 from .providers.openweathermap import OpenWeatherMap
 from .providers.weatherapi import WeatherApi
@@ -18,9 +19,11 @@ HOUR = 3600
 
 
 def build_providers(settings: Settings) -> list[Provider]:
-    """Open-Meteo always; the others only when their key is set. Google first when keyed."""
+    """Open-Meteo and MET Norway always (both keyless); the others only when their key is set.
+    Google first when keyed."""
     providers: list[Provider] = [GoogleWeather(settings.google_key)] if settings.google_key else []
     providers.append(OpenMeteo(settings.open_meteo_models))
+    providers.append(MetNorway())
     if settings.weatherapi_key:
         providers.append(WeatherApi(settings.weatherapi_key))
     if settings.openweathermap_key:

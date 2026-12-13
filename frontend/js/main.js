@@ -307,6 +307,7 @@ async function poll() {
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 let saved = null, saving = null;
 const locator = createLocator({
+  fallback: api.roughHere,
   onFix(position) {
     const first = !state.position;
     state.position = position;

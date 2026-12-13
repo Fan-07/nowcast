@@ -18,6 +18,7 @@ from .config import ROOT, load_engine_config, load_settings
 from .errors import NoRoute, NotFound, PlaceLimit
 from .providers.base import SourceError
 from .providers.google import GoogleMaps
+from .providers.ip_location import locate_ip
 from .schema import ShiftDetected
 from .service import NowcastService
 from .store import Store
@@ -190,6 +191,11 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     @app.get("/api/days")
     async def days(lat: Lat, lon: Lon):
         return await service.days(lat, lon)
+
+    @app.get("/api/here/rough")
+    async def rough_here(request: Request):
+        """Where the internet connection is, for when the browser cannot find the device."""
+        return await locate_ip(service.client, request.client.host if request.client else None)
 
     @app.put("/api/here")
     async def here(body: Point):
