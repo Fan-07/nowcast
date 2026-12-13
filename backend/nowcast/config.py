@@ -32,7 +32,10 @@ class Settings:
     ollama_url: str = "http://localhost:11434"
     ollama_models: list[OllamaModel] = field(default_factory=list)
     ollama_timeout_seconds: float = 90
+    host: str = "0.0.0.0"  # every network interface, so phones on the same Wi-Fi can open it
     port: int = 8000
+    cert_file: str = ""  # both set: serve HTTPS, which browsers need for location and alerts
+    key_file: str = ""
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
 
@@ -72,7 +75,10 @@ def load_settings() -> Settings:
         ollama_url=(env("OLLAMA_URL", "") or "http://localhost:11434").rstrip("/"),
         ollama_models=parse_models(env("OLLAMA_MODELS", DEFAULT_SLMS)),
         ollama_timeout_seconds=float(env("OLLAMA_TIMEOUT_SECONDS", "") or 90),
+        host=env("NOWCAST_HOST", "").strip() or "0.0.0.0",
         port=int(env("NOWCAST_PORT", "") or 8000),
+        cert_file=env("NOWCAST_CERT", "").strip(),
+        key_file=env("NOWCAST_KEY", "").strip(),
     )
 
 
