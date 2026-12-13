@@ -116,3 +116,16 @@ def test_a_certificate_is_made_once_per_network_address(monkeypatch, tmp_path):
     main.certificate(settings)
     assert "IP:10.0.0.5" in (tmp_path / "cert-names.txt").read_text()
     assert main.certificate(Settings(https_port=0)) is None
+
+
+def test_ten_days_and_air(api, web):
+    here = {"lat": 48.8, "lon": 2.3}
+    found = api.get("/api/days", params=here).json()
+    assert found["timezone"] == "Europe/Paris" and found["air"] == 42
+    # a foggy dawn is not a foggy day, and a likely storm is a storm
+    assert [d["condition"] for d in found["days"]] == ["clear", "storm"]
+    asked = len(web.calls)
+    api.get("/api/days", params=here)
+    assert len(web.calls) == asked  # kept for an hour
+    web.fail.add("air")
+    assert api.get("/api/days", params=here | {"lat": 50}).json()["air"] is None

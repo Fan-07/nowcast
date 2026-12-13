@@ -236,7 +236,7 @@ class GoogleMaps:
         for r in body["results"]:
             if "plus_code" not in r["types"]:
                 name, _, detail = r["formatted_address"].partition(", ")
-                return {"name": name, "detail": detail}
+                return {"name": name, "detail": detail, "area": _area(r) or name}
         return None
 
     async def route(self, stops: list[dict]) -> list[list[Step]]:
@@ -277,6 +277,15 @@ class GoogleMaps:
         if r.is_error:
             raise SourceError(f"HTTP {r.status_code}")
         return r.content
+
+
+def _area(result: dict) -> str | None:
+    """The part of town, or the town."""
+    parts = result.get("address_components") or []
+    for kind in ("neighborhood", "sublocality", "locality"):
+        if found := next((p["long_name"] for p in parts if kind in p["types"]), None):
+            return found
+    return None
 
 
 def _seconds(text: str | None) -> float:

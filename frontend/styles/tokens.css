@@ -17,6 +17,15 @@
   --dot-unlit: #2c2c30;
   --shadow: 0 8px 32px rgb(0 0 0 / 0.6);
 
+  /* Weather icons */
+  --icon-sun: #f9b410;
+  --icon-moon: #7ba4f7;
+  --icon-cloud: #2b2d31;
+  --icon-cloud-edge: #b9bcc2;
+  --icon-drop: #5b95f5;
+  --icon-bolt: #ff7a45;
+  --icon-flake: #a5d4ff;
+
   /* Weather: the only colour in the app. Always paired with an icon or a word. */
   --weather-clear: #ffffff;
   --weather-partly: #dcdce0;
@@ -47,6 +56,9 @@
   --size-l: 1.1875rem;
   --size-xl: 1.75rem;
   --size-hero: 5.5rem;
+  --size-title: 1.5rem;
+  --size-name: clamp(4.25rem, 21.5vw, 10rem);
+  --size-figure: 2.25rem;
   --weight-strong: 600;
   --weight-dots: 900;
 
@@ -60,8 +72,10 @@
   --radius-input: 0.75rem;
   --radius-sheet: 1.75rem;
   --touch: 2.75rem;
+  --page-width: 68rem;
   --sheet-width: 23rem;
   --sheet-share: 46dvh;
   --dot-cell: 0.8125rem;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-calm: cubic-bezier(0.25, 0.1, 0.25, 1);
 }

@@ -5,7 +5,7 @@ from helpers import columns as series
 from helpers import repeat as flat
 from nowcast.config import load_engine_config
 from nowcast.engine.headline import place_headline, window_headline
-from nowcast.engine.outlook import outlook_at, outlooks
+from nowcast.engine.outlook import day_condition, outlook_at, outlooks
 from nowcast.schema import Reading
 from nowcast.slm.ensemble import FinalAssessment
 
@@ -105,3 +105,10 @@ def test_a_window_only_reports_what_was_asked_for():
     assert window_headline(hours, H0, H0 + 2 * H, "rain", NOW) is None
     assert window_headline(hours, H0 + H, H0 + 4 * H, "storm", NOW) is None
     assert window_headline(hours, H0 + H, H0 + 4 * H, "any", NOW).starts_at == H0 + 2 * H
+
+
+def test_a_day_is_wet_only_when_rain_is_likely():
+    assert day_condition(81, 94, 9.4, 80) == "rain"
+    assert day_condition(51, 37, 0.3, 20) == "clear"
+    assert day_condition(65, 90, 40, 100) == "heavy_rain"
+    assert day_condition(None, None, None, None) == "partly"

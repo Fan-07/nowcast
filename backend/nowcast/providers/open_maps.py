@@ -43,7 +43,9 @@ class OpenMaps:
         for f in body.get("features") or []:
             name, detail = _describe(f["properties"])
             if name:
-                return {"name": name, "detail": detail}
+                p = f["properties"]
+                area = p.get("city") or p.get("district") or p.get("county") or name
+                return {"name": name, "detail": detail, "area": area}
         return None
 
     async def route(self, stops: list[dict]) -> list[list[Step]]:
