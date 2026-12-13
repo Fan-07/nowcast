@@ -23,7 +23,7 @@ export function placesView(app) {
     update({ server }) {
       const here = server.places.find((p) => p.role === "here"), saved = server.places.filter((p) => p.role !== "here");
       app.fill(el, panelHead("Places", app.back),
-        h("h2", { class: "places__head" }, icon("locate"), "Current location"),
+        h("h2", { class: "places__head" }, icon("locate"), here && !app.state.position ? "Last known location" : "Current location"),
         here ? h("ul", { class: "places__list" }, card(here)) : h("div", { class: "actions" }, button("Use my location", app.locate)),
         saved.length > 0 && [h("h2", { class: "places__head" }, icon("pin"), "Saved places"), h("ul", { class: "places__list" }, saved.map(card))],
         h("button", { class: "fab", type: "button", "aria-label": "Search for a place", title: "Search for a place", "data-focus": "fab", onclick: () => app.go("lookup") }, icon("search")));

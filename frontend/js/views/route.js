@@ -1,7 +1,7 @@
 import { h } from "../dom.js";
 import { CONDITIONS, MODES, clock, distance, duration, hourName, rank, when, conditionName } from "../format.js";
 import { icon } from "../icons.js";
-import { arrow, hazards, stopWeather } from "../nav.js";
+import { arrow, atMetres, hazards, stopWeather } from "../nav.js";
 import { button, days, field, formPanel, headlineLine, iconButton, panelHead, stopRow } from "../components/parts.js";
 import { createTimeline, level } from "../components/timeline.js";
 
@@ -23,6 +23,7 @@ function modeBar(modes, chosen, pick) {
 export function routeView(app, params) {
   const trip = params.trip && app.state.server.trips.find((t) => t.id === params.trip);
   let stops = params.stops ?? trip?.stops, mode = params.mode ?? trip?.mode ?? "drive", route = null, failed = null, at = 0, asked = 0, modes = null, modesFor = "";
+  let stepAt = null, cursor = null; // the direction the map is showing; null: the whole route
   params.stops = stops;
   const timeline = createTimeline({ label: "Departure time", onPick: (i) => { at = i; app.refresh(); } });
   const top = h("div", { class: "stack" }), bottom = h("div", { class: "stack" });
@@ -42,6 +43,7 @@ export function routeView(app, params) {
       const found = await app.api.route(stops, trip && !route ? trip.next_departure : undefined, mode);
       if (mine !== asked) return;
       route = found;
+      stepAt = cursor = null;
       at = leaving ? Math.max(0, route.departures.findIndex((d) => d.at >= leaving - 60)) : 0;
       app.map.fit(route.points);
       app.revealRoad();
@@ -53,6 +55,26 @@ export function routeView(app, params) {
     app.refresh();
   }
   const change = (next) => { stops = params.stops = next; load(); };
+  const turns = () => route.steps.filter((s) => s.instruction);
+  /** Move the map to one direction of the route, or back to the whole of it. */
+  const stepTo = (i) => {
+    const list = turns();
+    stepAt = Math.max(0, Math.min(list.length - 1, i));
+    cursor = atMetres(route, route.metres[list[stepAt].index]);
+    app.map.follow(cursor, cursor.heading);
+    app.refresh();
+  };
+  const whole = () => { stepAt = cursor = null; app.map.release(); app.map.fit(route.points); app.refresh(); };
+  const stepper = () => {
+    const list = turns(), step = list[stepAt];
+    return h("div", { class: "stepper", role: "group", "aria-label": "Move along the route" },
+      iconButton("back", "Previous direction", () => stepTo(stepAt == null ? 0 : stepAt - 1), { "data-focus": "step-back", disabled: stepAt === 0 }),
+      h("div", { class: "stepper__text", "aria-live": "polite" },
+        h("strong", null, step ? `${stepAt + 1} of ${list.length}` : "Move along the route"),
+        h("span", null, step ? step.instruction : `${list.length} directions, one at a time`)),
+      iconButton("back", "Next direction", () => stepTo(stepAt == null ? 0 : stepAt + 1), { "data-focus": "step-next", "data-flip": "true", disabled: stepAt === list.length - 1 }),
+      step && iconButton("close", "Show the whole route", whole, { "data-focus": "step-whole" }));
+  };
   const pickMode = (next) => { if (next === mode) return; mode = params.mode = next; route = null; load(); };
   const start = () => app.act(async () => {
     await app.api.startPlan({ name: (trip?.name ?? `To ${stops.at(-1).name}`).slice(0, 80), stops, mode });
@@ -64,9 +86,9 @@ export function routeView(app, params) {
 
   return {
     el,
-    map: () => ({ route, departure: route?.departures[at], stops, hazards: route && hazards(route), ghosts: modes?.filter((m) => m.mode !== mode && m.points).map((m) => m.points) }),
+    map: () => ({ route, departure: route?.departures[at], stops, cursor, hazards: route && hazards(route), ghosts: modes?.filter((m) => m.mode !== mode && m.points).map((m) => m.points) }),
     start: load,
-    leave: () => { asked++; },
+    leave: () => { asked++; if (cursor) app.map.release(); },
     update() {
       if (!stops) return app.home();
       const leaving = route?.departures[at], weather = route ? stopWeather(route, leaving) : [];
@@ -86,6 +108,7 @@ export function routeView(app, params) {
         route && h("p", { class: "trip-size" }, h("strong", null, duration(route.seconds.at(-1))), distance(route.metres.at(-1))),
         route?.delay >= 60 && h("p", { class: "traffic-line" }, icon("hazard"), `Traffic adds ${duration(route.delay)}`),
         route?.warnings.map((w) => h("p", { class: "caption" }, w)),
+        route?.steps.some((s) => s.instruction) && stepper(),
         leaving && (headlineLine(leaving.headline, "route") ?? h("p", { class: "headline-line" }, icon(leaving.condition), "No bad weather on the way")),
         leaving && h("p", { class: "caption" }, h("span", null, `Leave ${leaveTime(route, at)}`), h("span", null, `Arrive ${clock(leaving.arrive, route.timezone)}`)));
       if (leaving) timeline.update(route.departures.map((d, i) => ({

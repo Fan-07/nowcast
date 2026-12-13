@@ -35,6 +35,8 @@ export function exploreView(app) {
         plan && planCard(app, plan),
         places.length > 0 && h("div", { class: "list" }, places.map((p) => placeRow(app, p, () => app.go("place", { id: p.id })))),
         trips.length > 0 && h("div", { class: "list" }, trips.map((t) => tripRow(app, t))),
+        places.filter((p) => p.role !== "here").length + (places.some((p) => p.role === "here") || app.state.position ? 1 : 0) >= 2 &&
+          h("p", { class: "caption" }, "Drag from one place to another on the map for the route between them."),
         !places.length && h("p", { class: "quiet" }, "Search for a place, tap the map, or press the location button to see what's coming."));
     },
   };
