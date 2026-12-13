@@ -18,7 +18,7 @@ export function spotMap(el, actions) {
       ev.preventDefault();
       map.closePopup();
       actions.addPin({ name: name.value, latitude: e.latlng.lat, longitude: e.latlng.lng });
-    } }, name, " ", h("button", { type: "submit", class: "primary" }, "Pin spot"));
+    } }, name, h("button", { type: "submit", class: "button--primary" }, "Pin spot"));
     L.popup().setLatLng(e.latlng).setContent(form).openOn(map);
     name.focus();
   });
@@ -32,7 +32,7 @@ export function spotMap(el, actions) {
         L.circleMarker([spot.latitude, spot.longitude], {
           radius: selected ? 9 : 6,
           weight: selected ? 3 : 1,
-          className: `marker marker--${spot.kind}`,
+          className: `marker marker--${spot.kind}${selected ? " marker--selected" : ""}`,
         })
           .bindTooltip(spotLabel(spot))
           .on("click", () => actions.selectSpot(spot.id))

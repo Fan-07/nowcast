@@ -103,6 +103,8 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
                     "assessment": final,
                     "consensus_score": analysis.consensus.consensus_score if analysis else None,
                     "active_events": len(store.active_events(spot.id)),
+                    "shifts": store.active_events(spot.id),
+                    "hourly_risk": analysis.hourly_risk if analysis else [],
                     "now": now,
                 }
             )
@@ -134,6 +136,13 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     @app.get("/", include_in_schema=False)
     def index() -> FileResponse:
         return FileResponse(FRONTEND / "index.html")
+
+    @app.middleware("http")
+    async def revalidate(request, call_next):
+        """The page is local and changes with the code: always check for a newer copy."""
+        response = await call_next(request)
+        response.headers.setdefault("Cache-Control", "no-cache")
+        return response
 
     app.mount("/", StaticFiles(directory=FRONTEND), name="frontend")
     return app

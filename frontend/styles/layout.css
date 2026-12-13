@@ -1,20 +1,21 @@
-.app-header {
-  display: flex; align-items: center; gap: var(--space-4);
-  min-height: var(--header-height); padding: var(--space-2) var(--space-4);
-  border-bottom: var(--border-width) solid var(--color-border); background: var(--color-surface);
+/* Where the four panels sit. */
+.top-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-card); border-bottom: var(--border-width) solid var(--border-subtle);
 }
-.app-title { font-size: var(--text-lg); }
-.app-main {
-  display: grid; gap: var(--space-4); padding: var(--space-4);
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  grid-template-areas: "map spots" "detail detail";
+.alert-banners { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4); }
+.alert-banners:not(:empty) { padding-top: var(--space-3); }
+.dashboard {
+  display: grid; gap: var(--layout-gap); padding: var(--space-4);
+  max-width: var(--page-max-width); margin: 0 auto;
+  grid-template-columns: minmax(0, 2fr) var(--sidebar-width);
+  grid-template-areas: "spots plan" "consensus consensus";
 }
-.panel--map { grid-area: map; }
 .panel--spots { grid-area: spots; }
-.panel--detail { grid-area: detail; }
-.app-footer { padding: var(--space-2) var(--space-4); font-size: var(--text-xs); color: var(--color-muted); }
+.panel--plan { grid-area: plan; }
+.panel--consensus { grid-area: consensus; }
 
-@media (max-width: 800px) {
-  .app-main { grid-template-columns: 1fr; grid-template-areas: "map" "spots" "detail"; }
-  .app-header { flex-wrap: wrap; }
+@media (max-width: 960px) {
+  .dashboard { grid-template-columns: minmax(0, 1fr); grid-template-areas: "spots" "plan" "consensus"; }
 }

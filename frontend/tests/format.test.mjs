@@ -39,3 +39,40 @@ test("source table marks flagged cells", () => {
   assert.equal(rows[0].label, "Pressure");
   assert.deepEqual(rows[0].cells.map((c) => c.flagged), [false, true]);
 });
+
+import { formatTime, modelPills, riskStatus, windowBadge } from "../js/format.js";
+
+test("times are shown in the city's zone", () => {
+  assert.equal(formatTime(1800000000, "UTC"), "08:00");
+  assert.equal(formatTime(1800000000, "Asia/Kolkata"), "13:30");
+  assert.match(formatTime(1800000000, "not/a-zone"), /^\d\d:\d\d$/);
+});
+
+test("risk and window colours", () => {
+  assert.equal(riskStatus("severe"), "red");
+  assert.equal(riskStatus(undefined), "neutral");
+  assert.deepEqual(windowBadge("amber"), { tone: "amber", text: "Watch" });
+  assert.deepEqual(windowBadge("later"), { tone: "neutral", text: "Not in range yet" });
+});
+
+test("model pills", () => {
+  const models = {
+    enabled: true, configured: ["qwen3:4b", "phi4-mini", "gemma3:4b"], installed: ["qwen3:4b", "phi4-mini:latest"],
+    last_round: { models: [{ model: "qwen3:4b", ok: true, seconds: 3 }, { model: "phi4-mini", ok: false, error: "timed out" }] },
+  };
+  assert.deepEqual(modelPills(models).map((p) => p.state), ["online", "error", "offline"]);
+  assert.deepEqual(modelPills({ ...models, installed: null }).map((p) => p.state), ["offline", "offline", "offline"]);
+  assert.deepEqual(modelPills({ enabled: false }), []);
+});
+
+test("element builder flattens nested lists", async () => {
+  const made = [];
+  globalThis.Node = class {};
+  globalThis.document = {
+    createElement: (tag) => ({ tag, children: [], append(c) { this.children.push(c); }, setAttribute() {}, addEventListener() {} }),
+  };
+  const { h } = await import("../js/dom.js");
+  const el = h("div", {}, ["a", ["b", ["c", null]]], false);
+  made.push(...el.children);
+  assert.deepEqual(made, ["a", "b", "c"]);
+});

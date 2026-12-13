@@ -64,6 +64,8 @@ async def test_refresh_analyses_every_spot_and_records_events(setup):
     assert first["assessment"]["risk_level"] == "watch"
     assert first["assessment"]["method"] == "rules"
     assert first["active_events"] == 1
+    assert first["shifts"][0]["signal"] == "pressure"
+    assert [h["level"] for h in first["hourly_risk"]] == ["clear"] * 4
 
     detail = client.get(f"/api/spots/{pin['id']}").json()
     assert detail["spot"]["kind"] == "pin" and len(detail["series"]) == 2
@@ -98,7 +100,10 @@ def test_status_and_page(setup):
     client, _ = setup
     s = client.get("/api/status").json()
     assert s["sources"]["open_meteo"]["ok"] and s["models"]["enabled"] is False
-    assert "<title>Nowcast</title>" in client.get("/").text
+    page = client.get("/")
+    assert "<title>Nowcast</title>" in page.text
+    assert page.headers["cache-control"] == "no-cache"
+    assert client.get("/js/main.js").headers["cache-control"] == "no-cache"
 
 
 @respx.mock

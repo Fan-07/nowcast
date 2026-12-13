@@ -1,56 +1,109 @@
-/* Design tokens. Every colour, size, font and radius the page uses lives here.
-   To apply a design system, replace these values; no other file needs to change. */
+/* Design tokens: the only place values live. A visual overhaul replaces this file (and may
+   restyle the class rules in the other sheets); no JavaScript or HTML needs to change.
+   Rule: other stylesheets use var(--…) only, never raw colours. */
 :root {
+  /* Surfaces and text */
+  --bg-primary: #f6f6f3;
+  --bg-secondary: #ecece8;
+  --surface-card: #ffffff;
+  --surface-raised: #fafaf8;
+  --surface-selected: #eef2fc;
+  --text-primary: #1b1b1e;
+  --text-secondary: #66666d;
+  --text-inverse: #ffffff;
+  --border-subtle: #deded9;
+  --border-strong: #b9b9b3;
+
+  /* Accents */
+  --accent-primary: #2f5fd0;
+  --accent-primary-text: #ffffff;
+  --accent-alert: #c2281f;
+  --accent-alert-surface: #fdecea;
+  --accent-alert-text: #7a1712;
+  --focus-ring: #2f5fd0;
+
+  /* Weather status (plan badges, hour chips, risk labels) */
+  --status-green: #23824f;
+  --status-green-surface: #e5f4ec;
+  --status-amber: #a86f00;
+  --status-amber-surface: #fdf3dc;
+  --status-red: #c2281f;
+  --status-red-surface: #fdecea;
+  --status-neutral: #75757c;
+  --status-neutral-surface: #efeff0;
+  --status-flag-surface: #fff3d0;
+
+  /* Model status pills */
+  --pill-online: var(--status-green);
+  --pill-offline: var(--status-neutral);
+  --pill-error: var(--status-red);
+
+  /* Map markers */
+  --marker-spot: var(--accent-primary);
+  --marker-pin: #b4560f;
+
+  /* Type */
   --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-numeric: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-md: 1rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.75rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.6rem;
   --weight-regular: 400;
-  --weight-bold: 600;
+  --weight-strong: 600;
+  --line-height: 1.4;
 
+  /* Space, shape, depth */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
-  --space-6: 1.5rem;
-  --radius: 6px;
+  --space-5: 1.5rem;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-pill: 999px;
   --border-width: 1px;
-  --map-height: 22rem;
-  --header-height: 3.5rem;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06);
+  --shadow-banner: 0 4px 16px rgb(0 0 0 / 0.18);
 
-  --color-bg: #f7f7f5;
-  --color-surface: #ffffff;
-  --color-text: #1d1d1f;
-  --color-muted: #6b6b70;
-  --color-border: #dcdcd8;
-  --color-accent: #2f5fd0;
-  --color-accent-text: #ffffff;
-  --color-selected: #eef2fc;
-
-  --color-risk-clear: #2e7d4f;
-  --color-risk-watch: #b58100;
-  --color-risk-warning: #c4561a;
-  --color-risk-severe: #b3261e;
-  --color-flag: #fff3d6;
+  /* Layout */
+  --page-max-width: 1600px;
+  --panel-padding: var(--space-4);
+  --layout-gap: var(--space-4);
+  --map-height: 16rem;
+  --spot-card-min: 15rem;
+  --model-card-min: 13rem;
+  --sidebar-width: minmax(22rem, 1fr);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #121214;
-    --color-surface: #1c1c1f;
-    --color-text: #ececef;
-    --color-muted: #9a9aa2;
-    --color-border: #33333a;
-    --color-accent: #7aa2ff;
-    --color-accent-text: #0d0d10;
-    --color-selected: #222a3d;
-    --color-risk-clear: #5cc68a;
-    --color-risk-watch: #e6b740;
-    --color-risk-warning: #f08a4b;
-    --color-risk-severe: #ff6b62;
-    --color-flag: #3a3220;
+    --bg-primary: #111113;
+    --bg-secondary: #19191c;
+    --surface-card: #1d1d21;
+    --surface-raised: #242428;
+    --surface-selected: #1f2840;
+    --text-primary: #ececef;
+    --text-secondary: #9d9da5;
+    --text-inverse: #0e0e10;
+    --border-subtle: #303036;
+    --border-strong: #4a4a52;
+    --accent-primary: #7aa2ff;
+    --accent-primary-text: #0e0e10;
+    --accent-alert: #ff6b61;
+    --accent-alert-surface: #3a1715;
+    --accent-alert-text: #ffd9d5;
+    --focus-ring: #7aa2ff;
+    --status-green: #5cc68a;
+    --status-green-surface: #16301f;
+    --status-amber: #e6b84a;
+    --status-amber-surface: #352a12;
+    --status-red: #ff6b61;
+    --status-red-surface: #3a1715;
+    --status-neutral: #9d9da5;
+    --status-neutral-surface: #26262b;
+    --status-flag-surface: #3a3218;
+    --marker-pin: #f0a060;
   }
 }

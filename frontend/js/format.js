@@ -3,9 +3,15 @@
 const HOUR = 3600;
 export const DASH = "—";
 
-export function formatTime(epoch) {
+/** Clock time, in the city's time zone when one is given (falls back to this computer's). */
+export function formatTime(epoch, timeZone) {
   if (epoch == null) return DASH;
-  return new Date(epoch * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+  try {
+    return new Date(epoch * 1000).toLocaleTimeString([], timeZone ? { ...options, timeZone } : options);
+  } catch {
+    return new Date(epoch * 1000).toLocaleTimeString([], options);
+  }
 }
 
 export function formatEta(minutes) {
@@ -85,3 +91,50 @@ export const SIGNAL_NAMES = {
   gusts: "Gust spike",
   cape: "CAPE surge",
 };
+
+export function describeWeather(code) {
+  if (code == null) return "";
+  const table = [
+    [0, "Clear"], [2, "Partly cloudy"], [3, "Overcast"], [48, "Fog"], [55, "Drizzle"],
+    [57, "Freezing drizzle"], [65, "Rain"], [67, "Freezing rain"], [77, "Snow"],
+    [82, "Rain showers"], [86, "Snow showers"], [95, "Thunderstorm"], [99, "Thunderstorm, hail"],
+  ];
+  return (table.find(([limit]) => code <= limit) ?? [0, ""])[1];
+}
+
+/** Risk level -> weather status colour name used by badges. */
+export function riskStatus(level) {
+  return { clear: "green", watch: "amber", warning: "red", severe: "red" }[level] ?? "neutral";
+}
+
+export const WINDOW_STATUS_TEXT = {
+  green: "Dry", amber: "Watch", red: "Wet", unknown: "No data yet", later: "Not in range yet", past: "Done",
+};
+
+export function windowBadge(status) {
+  return { tone: ["green", "amber", "red"].includes(status) ? status : "neutral", text: WINDOW_STATUS_TEXT[status] ?? status };
+}
+
+/**
+ * One pill per configured local model.
+ * online: answered last round (or installed, before the first round); error: failed last round;
+ * offline: Ollama unreachable or the model is not installed.
+ */
+export function modelPills(models) {
+  if (!models?.enabled) return [];
+  const installed = models.installed;
+  const last = new Map((models.last_round?.models ?? []).map((m) => [m.model, m]));
+  return models.configured.map((name) => {
+    const run = last.get(name);
+    const has = installed?.some((n) => n === name || n === `${name}:latest`);
+    if (installed === null || (installed && !has)) {
+      return { name, state: "offline", title: installed === null ? "Ollama is not running" : "Not installed in Ollama" };
+    }
+    if (run && !run.ok) return { name, state: "error", title: run.error };
+    return { name, state: "online", title: run ? `Answered in ${run.seconds} s` : "Installed" };
+  });
+}
+
+export function shiftText(shift) {
+  return `${SIGNAL_NAMES[shift.signal] ?? shift.signal} ${formatValue(shift.change, shift.unit)} ${formatEta(shift.eta_minutes)}`;
+}

@@ -63,17 +63,42 @@ Every 10 minutes, and straight away when you change city or pin a spot:
      rules result stands, so alerts keep working.
    - Spots where a new event just fired are handled first.
 
-The API is documented at `/docs` while the app runs.
+4. **Movement plan** (`plan/`). Each day's stops, in the city's own time zone, become windows:
+   a window for each stay and a transit leg between consecutive stops. Each window is matched to
+   the nearest tracked spot. After every refresh and every model result, windows in the next
+   4 hours are checked against the per-hour rules and the model ensemble:
+   - A window that is already wet the first time it's checked raises a *scheduled rain* alert.
+   - A window that was dry and turns wet raises a *sudden shift* alert.
+   - Each window alerts once per wet spell.
+   - Alerts reach open pages instantly over Server-Sent Events (`/api/alerts/stream`), as a
+     browser notification, a banner and an optional chime.
+   - **Simulate Sudden Rain Shift** marks the next window wet for 15 minutes (or until a
+     restart) and runs the same path.
+
+Alerts need the page open, though a background tab is fine. The API is documented at `/docs`
+while the app runs.
 
 ## Frontend
 
-The page is plain HTML, CSS and ES modules, with no build step:
+One screen with four panels:
+- **Top bar:** city switcher, a status pill for each local model, last poll, Force Refresh,
+  Simulate, notifications and chime.
+- **City & spot grid:** a map for pinning, and a card per spot with the next four hours and the
+  source agreement.
+- **AI consensus feed:** the final nowcast, the rules and each model's answer side by side.
+- **Movement plan timeline.**
 
-- **`js/api.js`** is the only file that talks to the server.
-- **`js/format.js`** holds the pure display logic.
-- **`js/views/`** has one file per panel.
-- **`styles/tokens.css`** holds every colour, size and font. Replacing those values is all it
-  takes to apply a different design system.
+The page is plain HTML, CSS and ES modules, with no build step. It's built so a visual
+overhaul can restyle it without touching the logic:
+- **`styles/tokens.css`** holds every colour, size, font and shadow as a semantic variable
+  (`--bg-primary`, `--surface-card`, `--text-primary`, `--accent-alert`, `--status-red`, …).
+- **`layout.css`** places the panels, **`components.css`** has the shared pieces (cards,
+  badges, pills) and **`panels.css`** has each panel's own rules. These use `var(--…)` only.
+- **The markup** comes from `js/dom.js`, which never sets inline styles or parses HTML.
+- **`js/api.js`** is the only file that talks to the server, **`js/format.js`** holds the
+  pure display logic, and **`js/views/`** has one file per panel.
+- **`backend/tests/test_frontend_rules.py`** fails if any of these rules is broken.
 
-The map uses Leaflet (vendored in `frontend/vendor`) with OpenStreetMap tiles. Please keep the map
-credit visible.
+The map uses Leaflet (vendored in `frontend/vendor`) with OpenStreetMap tiles. Leaflet positions
+its own map layers with inline styles; that is inside the library and not part of our markup.
+Please keep the map credit visible.
