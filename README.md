@@ -1,31 +1,81 @@
 # Nowcast
 
-Team 17: Nirbhaya Shiwakoti (leader), Sugyan Dhakal (research), Tanushree Oli (pitch), Prabhav Kuikel (code).
+**An Advanced Rain Avoidance System (ARAS).** Hyper-local weather for the next few hours, checked
+along your route at the time you'll actually be there.
 
-Nowcast is basically an ARAS, an Advanced Rain Avoidance System. Normal weather apps tell you it'll
-rain at 5. Maps tell you the drive is 40 minutes. Neither tells you if you'll get wet on the way.
-Nowcast checks the weather along your route for the exact time you'll be at each part of it, so you
-can leave later or switch between car, bike and walking to stay dry. It doesn't reroute around rain
-for you though, you pick.
+## Team
 
-How to use it: open it and allow location, and you get your weather. Hit **Map Mode**, search a
-place, tap **Directions**, pick Car/Cycle/Walk, drag the dots to try other leaving times, then
-**Start**. That's your movement plan: every stop shows when you'll get there and the weather then,
-X removes a stop, **End Movement Plan** ends it. You can also just drag from one saved place to
-another on the map to get a route. Save trips you do often and it warns you up to 4 hours before.
+**Team 17**, built for a hackathon.
 
-How it works: every 10 minutes it pulls three weather models (ECMWF, GFS and ICON, through
-Open-Meteo). These are physics simulations, not AI. It checks how fast stuff like pressure and rain
-is changing and whether the models agree, and alerts you if things turn bad. There's also optional
-local AI (Qwen3 4B, Llama 3.2 3B, Phi-4-mini, Gemma 3 4B on Ollama). They only give a second
-opinion and can only make it more cautious, never less. Ollama wasn't installed on our demo laptop,
-so the demo ran without them. Everything runs on your own computer. Only coordinates and searches
-go out, to get forecasts, maps and roads.
+| Member | Role |
+|---|---|
+| Nirbhaya Shiwakoti | Leader |
+| Sugyan Dhakal | Researcher |
+| Tanushree Oli | Pitcher and presenter |
+| Prabhav Kuikel | Coder |
 
-Downsides: the forecast grid is roughly 10 to 25 km, so it's not street-level. Alerts need the app
-open. Traffic and rain radar need a Google key, which we didn't have. Phones need the https address
-for location. As for how it was made, the free version of Google Gemini helped us turn our messy
-ideas into proper prompts, and Claude Opus 5.5 (in Claude Code) wrote the code and tests. We
-decided what to build and tested it.
+## What it does
 
-Run it with `uv run nowcast` and open http://localhost:8000. Settings are in `.env.example`.
+Weather apps tell you it will rain at 5 PM. Maps tell you the drive takes 40 minutes. Neither tells
+you whether you'll get wet on the way. Nowcast does: it splits your route into points, works out when
+you'll reach each one, and reads the forecast for that point at that time. The road is coloured by
+the weather you'll meet. You can then leave later, or switch between car, bike and walking, to stay
+dry. It doesn't reroute around rain on its own; it shows you the options and you choose.
+
+## How to use it
+
+- **Your weather:** open the app and allow location. You get now, the next 24 hours and ten days.
+- **Movement plan:** tap **Map Mode**, search a place, tap **Directions**, then pick **Car**, **Cycle**
+  or **Walk**. Drag along the dots to try other leaving times, then tap **Start**. Each stop shows
+  when you'll get there and the weather then. **X** removes a stop, and **End Movement Plan** ends it.
+- **Drag to route:** on the map, drag from one saved place onto another to get the route between them.
+- **Saved trips and alerts:** save a route you take often and you're warned up to 4 hours before you
+  leave if the weather turns. **Alert me** on a place watches it during hours you pick.
+
+## How it works
+
+Every 10 minutes while the app is open, Nowcast pulls three independent weather models for each place.
+For each source it measures how fast pressure, rain, rain chance, gusts and storm energy (CAPE) are
+changing. Sudden changes, such as pressure falling 2 hPa in 2 hours, are flagged as a coming shift.
+It also scores how much the sources agree. An hour counts as rainy when at least half the sources say
+so, or when any one says heavy rain. All thresholds are in `config/engine.toml`.
+
+Optionally, four small AI models run locally through Ollama and give a second opinion on each saved
+place. They can only raise caution, never lower it below the rule-based result. Ollama wasn't
+installed on our demo machine, so the demo ran on the rules and weather models alone.
+
+Everything runs on your own computer: the server, the database, the engine and the AI. Only
+coordinates and searches go out, to fetch forecasts, maps and routes.
+
+## Sources
+
+| Source | Type | Used for |
+|---|---|---|
+| ECMWF IFS 0.25° (via Open-Meteo) | Weather model | Forecast, about 25 km grid |
+| NOAA GFS (via Open-Meteo) | Weather model | Forecast, independent second view |
+| DWD ICON (via Open-Meteo) | Weather model | Forecast, third view to break ties |
+| Open-Meteo Air Quality API | API | US AQI |
+| Qwen3 4B, Llama 3.2 3B, Phi-4-mini, Gemma 3 4B (via Ollama) | Local AI, optional | Second opinion on risk |
+| Google Weather, Maps, Places, Geocoding, Routes | API, optional (key) | Extra forecast, rain imagery, map, search, traffic |
+| WeatherAPI.com, OpenWeatherMap | API, optional (key) | Extra forecasts |
+| OSRM demo server, FOSSGIS OSRM | API | Car, bike and walking routes without a key |
+| Photon (Komoot) | API | Search and place names without a key |
+| MapLibre GL, OpenFreeMap, OpenStreetMap | Library and map data | The map without a key |
+| Claude Opus 5.5 in Claude Code | AI, development only | Wrote the code and tests |
+| Google Gemini (free) | AI, development only | Turned our ideas into clear prompts for Claude |
+
+## Limits
+
+- The forecast grid is roughly 10 to 25 km, so it isn't street-level.
+- Alerts need the app open (a background tab is fine).
+- Traffic and rain imagery need a Google key, which we didn't use.
+- Phones need the https address to share location.
+
+## Run
+
+```sh
+uv run nowcast   # open http://localhost:8000
+uv run pytest    # tests
+```
+
+Optional keys and settings are in `.env.example`.
