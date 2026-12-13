@@ -74,7 +74,7 @@ def test_weatherapi_maps_fields():
         "vis_km": 6,
         "condition": {"code": 1243},
     }
-    far = dict(hour, time_epoch=T0 + 30 * 3600)
+    far = dict(hour, time_epoch=T0 + 40 * 3600)
     payload = {
         "current": dict(hour, last_updated_epoch=T0),
         "forecast": {"forecastday": [{"hour": [hour, far]}]},

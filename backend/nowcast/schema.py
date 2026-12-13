@@ -30,6 +30,12 @@ class Reading(BaseModel):
     cape: float | None = None
     weather_code: int | None = None  # WMO code
     visibility: float | None = None
+    cloud_cover: float | None = None
+    relative_humidity_2m: float | None = None
+    apparent_temperature: float | None = None
+    uv_index: float | None = None
+    wind_direction_10m: float | None = None
+    is_day: float | None = None
 
     @property
     def pressure(self) -> float | None:
@@ -55,38 +61,12 @@ class Series(BaseModel):
 # --- Places ----------------------------------------------------------------------------------
 
 
-class City(BaseModel):
-    id: int
-    name: str
-    country: str = ""
-    admin1: str = ""
-    timezone: str = ""  # IANA name; empty for cities saved before time zones were stored
-    latitude: float
-    longitude: float
-
-
-class CityChoice(BaseModel):
-    name: str = Field(min_length=1)
-    country: str = ""
-    admin1: str = ""
-    timezone: str = ""
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
-
-
 class Spot(BaseModel):
+    """A point the providers fetch weather for: a saved place, or a sample along a road."""
+
     id: int
-    city_id: int
-    name: str
-    kind: Literal["auto", "pin"]
     latitude: float
     longitude: float
-
-
-class PinRequest(BaseModel):
-    name: str = ""
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
 
 
 # --- Engine ----------------------------------------------------------------------------------
