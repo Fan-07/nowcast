@@ -2,6 +2,70 @@
 
 Weather for your places and the roads between them, with a map underneath. Runs on your own computer.
 
+**Climate theme area:** Weather. Nowcast is a hyper-local weather nowcast for the next few hours:
+it compares several forecasts for each place and along each route, and warns you before the weather turns.
+
+## Team
+
+**Team number:** 17
+
+| Member | Role |
+|---|---|
+| Nirbhaya Shiwakoti | Leader |
+| Sugyan Dhakal | Researcher |
+| Prabhav Kuikel | Coder |
+| Tanushree Oli | Presenter |
+
+Repository: https://github.com/Fan-07/nowcast
+
+## Sources and services used
+
+Everything below is called from the code in `backend/nowcast/providers/`, `backend/nowcast/slm/`
+and `frontend/js/map/`. Services marked *optional* are used only when their key or setting is present.
+
+**Weather data**
+
+| Source | Used for | Where in the code |
+|---|---|---|
+| [Open-Meteo](https://open-meteo.com) Forecast API | Hourly forecast from several models (ECMWF IFS, GFS, ICON by default), ten days, sunrise and sunset. No key. | `providers/open_meteo.py` |
+| Open-Meteo Air Quality API | Current US AQI. No key. | `providers/open_meteo.py` |
+| [Google Maps Platform Weather API](https://developers.google.com/maps/documentation/weather) (*optional*) | Current conditions, hourly and minute forecasts, and `GLOBAL_PRECIPITATION` rain map tiles. | `providers/google.py` |
+| [WeatherAPI.com](https://www.weatherapi.com) (*optional*, `WEATHERAPI_KEY`) | An extra forecast source. | `providers/weatherapi.py` |
+| [OpenWeatherMap](https://openweathermap.org) (*optional*, `OPENWEATHERMAP_KEY`) | Current weather and 5-day forecast as an extra source. | `providers/openweathermap.py` |
+
+**Maps, search and routing**
+
+| Source | Used for | Where in the code |
+|---|---|---|
+| [Google Maps JavaScript API](https://developers.google.com/maps/documentation/javascript) (*optional*) | The map, when `GOOGLE_MAPS_BROWSER_KEY` is set. | `frontend/js/map/google.js` |
+| Google Places API (New) (*optional*) | Place search and autocomplete. | `providers/google.py` |
+| Google Geocoding API (*optional*) | Naming the place under the pin. | `providers/google.py` |
+| Google Routes API (*optional*) | Car, bike and walking routes, with live traffic by car. | `providers/google.py` |
+| [MapLibre GL JS](https://maplibre.org) (bundled in `frontend/vendor/maplibre`) | The map when there is no Google key. | `frontend/js/map/open.js` |
+| [OpenFreeMap](https://openfreemap.org) | Vector map tiles and map fonts for MapLibre, from OpenStreetMap data. | `frontend/js/map/open-style.js` |
+| [Photon](https://photon.komoot.io) by Komoot | Place search and reverse lookup without a key. | `providers/open_maps.py` |
+| [OSRM](https://project-osrm.org) public demo server | Car routes without a key. | `providers/open_maps.py` |
+| [FOSSGIS OSRM servers](https://routing.openstreetmap.de) | Bike and walking routes without a key. | `providers/open_maps.py` |
+| [OpenStreetMap](https://www.openstreetmap.org/copyright) | The map data behind OpenFreeMap, Photon and OSRM. | |
+
+**AI models (local agents)**
+
+| Source | Used for | Where in the code |
+|---|---|---|
+| [Ollama](https://ollama.com), run locally | Serves the small language models below; nothing leaves your computer. | `slm/client.py` |
+| Qwen3 4B, Llama 3.2 3B, Phi-4-mini, Gemma 3 4B | An ensemble that each reads the forecast facts and votes on rain per hour; the weighted votes can tip an undecided hour towards rain. Set in `OLLAMA_MODELS`. | `slm/ensemble.py`, `slm/pipeline.py` |
+
+The code itself was written with the help of Claude Code (Anthropic) agents; see `CLAUDE.md`.
+
+**Software and fonts**
+
+- Backend: Python 3.12, [FastAPI](https://fastapi.tiangolo.com), Uvicorn, HTTPX, Pydantic,
+  python-dotenv, SQLite; tests with pytest, pytest-asyncio and respx; [uv](https://docs.astral.sh/uv/)
+  and Ruff for tooling.
+- Frontend: plain JavaScript modules and CSS, no framework; page tests with Node's built-in test runner.
+- Fonts (SIL Open Font License, in `frontend/fonts/`): Doto, Google Sans Flex, JetBrains Mono.
+- HTTPS for phones: a self-signed certificate made with OpenSSL.
+
 ## Run
 
 ```sh
