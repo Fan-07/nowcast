@@ -77,6 +77,13 @@ Limits
 Run
 NOTE: don't simply doubleclick the Index.html file, Run the commands that follow
 
+
+this has only 1 dependacny:
+```sh
+pip install uv
+```
+
+to run, do:
 ```sh
 uv run nowcast   # open http://localhost:8000
 uv run pytest    # tests
