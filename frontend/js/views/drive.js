@@ -4,12 +4,14 @@ import { h } from "../dom.js";
 import { CONDITIONS, clock, distance, duration, nowSeconds, rank } from "../format.js";
 import { icon } from "../icons.js";
 import { arrow, atMetres, hazards, locate, nextStep, stopsAhead, weatherAhead } from "../nav.js";
-import { iconButton } from "../components/parts.js";
+import { button, iconButton } from "../components/parts.js";
 
 const REFRESH_MS = 5 * 60000;
 const ON_ROAD_METRES = 500, OFF_ROAD_METRES = 50, OFF_ROAD_FIXES = 3, ARRIVED_METRES = 30;
 
 export function driveView(app, params) {
+  let cheering = false, cheered = false; // the arrival message: showing now, and shown already
+  let held = false; // stepping through holds the map still; "Follow me" lets it go
   let stops = params.stops, mode = params.mode ?? app.state.server.plan?.mode ?? "drive", route = null, place = null, preview = true, strays = 0, loading = false, watch, timer, lock, warned = 0, failed = null;
   const el = h("div");
 
@@ -44,16 +46,24 @@ export function driveView(app, params) {
   }
 
   function moved(position) {
-    if (!route || loading) return;
+    if (!route || loading || held) return;
     const here = locate(route, [position.lat, position.lon], preview ? null : place);
     if (preview && here.offset > ON_ROAD_METRES) return;
     preview = false;
     place = here;
     strays = here.offset > Math.max(OFF_ROAD_METRES, 1.5 * position.accuracy) ? strays + 1 : 0;
-    if (strays >= OFF_ROAD_FIXES) load({ lat: position.lat, lon: position.lon }); else show();
+    if (strays >= OFF_ROAD_FIXES) return load({ lat: position.lat, lon: position.lon });
+    if (!cheered && (route.metres.at(-1) - place.metres < ARRIVED_METRES || !nextStep(route, place))) {
+      cheered = cheering = true; // only a real arrival, never one reached by stepping through
+      navigator.vibrate?.([80, 60, 80]);
+    }
+    show();
   }
+  /** Back to following the device after stepping through. */
+  const follow = () => { held = preview = false; place = null; moved(app.state.position); };
   const show = () => { app.map.follow(place, place.heading); app.refresh(); };
   const step = (by) => {
+    preview = held = true; // stepping takes over from following until "Follow me"
     const next = nextStep(route, place), current = next ? next.position : route.steps.length;
     const wanted = Math.max(1, Math.min(route.steps.length, current + by)); // stand at the step before it
     place = atMetres(route, route.metres[route.steps[wanted - 1].index]);
@@ -88,9 +98,15 @@ export function driveView(app, params) {
           h("div", { class: "drive__summary" },
             h("div", null, h("p", { class: "drive__arrive" }, clock(nowSeconds() + seconds, route.timezone)), h("p", { class: "quiet" }, arrived ? "Arrived" : `${duration(seconds)}, ${distance(left)}`)),
             iconButton("weather", "Weather, keeping the plan", app.toWeather, { "data-focus": "weather" }),
-            preview && h("div", { class: "drive__preview" }, iconButton("back", "Previous step", () => step(-1), { "data-focus": "prev" }), iconButton("back", "Next step", () => step(1), { "data-focus": "next", "data-flip": "true" })),
+            h("div", { class: "drive__preview", role: "group", "aria-label": "Move along the route" }, iconButton("back", "Previous direction", () => step(-1), { "data-focus": "prev" }), iconButton("back", "Next direction", () => step(1), { "data-focus": "next", "data-flip": "true" })),
             endButton(end)),
-          preview && h("p", { class: "quiet" }, "Preview. Live directions begin when you're near the start.")));
+          preview && (app.state.position && route && locate(route, [app.state.position.lat, app.state.position.lon]).offset < ON_ROAD_METRES
+            ? h("div", { class: "actions" }, button("Follow me", follow, true))
+            : h("p", { class: "quiet" }, "Preview. Live directions begin when you're near the start."))),
+        cheering && h("div", { class: "arrival", role: "alertdialog", "aria-labelledby": "arrival-title" },
+          h("p", { class: "arrival__title", id: "arrival-title" }, "You made it!"),
+          h("p", { class: "arrival__text" }, `Congratulations on reaching ${stops.at(-1).name}.`),
+          h("div", { class: "actions" }, endButton(end), button("Close", () => { cheering = false; app.refresh(); }))));
     },
   };
 }
