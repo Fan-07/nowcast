@@ -8,12 +8,13 @@ Our Team
 
 Team 17, built for a pre-hackathon.
 
-| Member | Role |
-|---|---|
-| Nirbhaya Shiwakoti | Leader |
-| Sugyan Dhakal | Researcher |
-| Tanushree Oli | Pitcher and presenter |
-| Prabhav Kuikel | Coder |
+| Member | Role | Work |
+|---|---|---|
+| Nirbhaya Shiwakoti | Leader | user impact and lead tester |
+| Sugyan Dhakal | Researcher | prompting assistance and UI/UX pioneer  | 
+| Tanushree Oli | Pitcher and presenter | study, background and pitching research |
+| Prabhav Kuikel | Coder | coded, debugged, and pushed the main project through |
+but everybody did have fun tho
 
 What it does
 
