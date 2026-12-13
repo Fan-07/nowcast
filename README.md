@@ -1,11 +1,12 @@
-# Nowcast
+Nowcast
+"Yesterday, maybe I was wet, But today, we're sworn enemies with moisture." 
 
-**An Advanced Rain Avoidance System (ARAS).** Hyper-local weather for the next few hours, checked
+An Advanced Rain Avoidance System (ARAS).Hyper-local weather for the next few hours, checked
 along your route at the time you'll actually be there.
 
-## Team
+Our Team
 
-**Team 17**, built for a hackathon.
+Team 17, built for a pre-hackathon.
 
 | Member | Role |
 |---|---|
@@ -14,7 +15,7 @@ along your route at the time you'll actually be there.
 | Tanushree Oli | Pitcher and presenter |
 | Prabhav Kuikel | Coder |
 
-## What it does
+What it does
 
 Weather apps tell you it will rain at 5 PM. Maps tell you the drive takes 40 minutes. Neither tells
 you whether you'll get wet on the way. Nowcast does: it splits your route into points, works out when
@@ -22,7 +23,7 @@ you'll reach each one, and reads the forecast for that point at that time. The r
 the weather you'll meet. You can then leave later, or switch between car, bike and walking, to stay
 dry. It doesn't reroute around rain on its own; it shows you the options and you choose.
 
-## How to use it
+How to use it
 
 - **Your weather:** open the app and allow location. You get now, the next 24 hours and ten days.
 - **Movement plan:** tap **Map Mode**, search a place, tap **Directions**, then pick **Car**, **Cycle**
@@ -32,7 +33,7 @@ dry. It doesn't reroute around rain on its own; it shows you the options and you
 - **Saved trips and alerts:** save a route you take often and you're warned up to 4 hours before you
   leave if the weather turns. **Alert me** on a place watches it during hours you pick.
 
-## How it works
+How it works
 
 Every 10 minutes while the app is open, Nowcast pulls three independent weather models for each place.
 For each source it measures how fast pressure, rain, rain chance, gusts and storm energy (CAPE) are
@@ -47,7 +48,7 @@ installed on our demo machine, so the demo ran on the rules and weather models a
 Everything runs on your own computer: the server, the database, the engine and the AI. Only
 coordinates and searches go out, to fetch forecasts, maps and routes.
 
-## Sources
+Sources
 
 | Source | Type | Used for |
 |---|---|---|
@@ -64,14 +65,15 @@ coordinates and searches go out, to fetch forecasts, maps and routes.
 | Claude Opus 5.5 in Claude Code | AI, development only | Wrote the code and tests |
 | Google Gemini (free) | AI, development only | Turned our ideas into clear prompts for Claude |
 
-## Limits
+Limits
 
 - The forecast grid is roughly 10 to 25 km, so it isn't street-level.
 - Alerts need the app open (a background tab is fine).
 - Traffic and rain imagery need a Google key, which we didn't use.
 - Phones need the https address to share location.
 
-## Run
+Run
+NOTE: don't simply doubleclick the Index.html file, Run the commands that follow
 
 ```sh
 uv run nowcast   # open http://localhost:8000
