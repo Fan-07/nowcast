@@ -1,0 +1,20 @@
+.app-header {
+  display: flex; align-items: center; gap: var(--space-4);
+  min-height: var(--header-height); padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-border); background: var(--color-surface);
+}
+.app-title { font-size: var(--text-lg); }
+.app-main {
+  display: grid; gap: var(--space-4); padding: var(--space-4);
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-areas: "map spots" "detail detail";
+}
+.panel--map { grid-area: map; }
+.panel--spots { grid-area: spots; }
+.panel--detail { grid-area: detail; }
+.app-footer { padding: var(--space-2) var(--space-4); font-size: var(--text-xs); color: var(--color-muted); }
+
+@media (max-width: 800px) {
+  .app-main { grid-template-columns: 1fr; grid-template-areas: "map" "spots" "detail"; }
+  .app-header { flex-wrap: wrap; }
+}

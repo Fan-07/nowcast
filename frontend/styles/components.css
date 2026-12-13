@@ -1,0 +1,42 @@
+.panel {
+  background: var(--color-surface); border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius); padding: var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
+}
+.map { height: var(--map-height); border-radius: var(--radius); }
+.hint, .muted { color: var(--color-muted); font-size: var(--text-sm); }
+
+.city-picker { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; position: relative; }
+.city-results {
+  position: absolute; top: 100%; left: 0; z-index: 1000; list-style: none; padding: 0; margin: var(--space-1) 0 0;
+  background: var(--color-surface); border: var(--border-width) solid var(--color-border); border-radius: var(--radius); min-width: 18rem;
+}
+.city-results button { width: 100%; text-align: left; border: 0; border-radius: 0; }
+.city-results button:hover, .city-results button:focus { background: var(--color-selected); }
+
+.spot-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.spot-row {
+  display: grid; grid-template-columns: 1fr auto auto; gap: var(--space-3); align-items: center;
+  width: 100%; text-align: left; padding: var(--space-2) var(--space-3);
+}
+.spot-row[aria-current="true"] { background: var(--color-selected); border-color: var(--color-accent); }
+.spot-row__meta { font-size: var(--text-sm); color: var(--color-muted); }
+
+.risk { font-weight: var(--weight-bold); text-transform: capitalize; }
+.risk--clear { color: var(--color-risk-clear); }
+.risk--watch { color: var(--color-risk-watch); }
+.risk--warning { color: var(--color-risk-warning); }
+.risk--severe { color: var(--color-risk-severe); }
+
+.detail-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.facts { display: flex; gap: var(--space-6); flex-wrap: wrap; }
+.fact__value { font-size: var(--text-xl); font-weight: var(--weight-bold); }
+.fact__label { font-size: var(--text-xs); color: var(--color-muted); }
+.summary { font-size: var(--text-lg); }
+.cell--flag { background: var(--color-flag); }
+.num { font-family: var(--font-mono); font-size: var(--text-sm); white-space: nowrap; }
+.scroll { overflow-x: auto; }
+.error { color: var(--color-risk-severe); }
+.marker { stroke: var(--color-accent); fill: var(--color-accent); }
+.marker--pin { stroke: var(--color-risk-warning); fill: var(--color-risk-warning); }
+.pin-form { display: flex; gap: var(--space-2); }

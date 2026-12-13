@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nowcast</title>
+  <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/layout.css">
+  <link rel="stylesheet" href="/styles/components.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1 class="app-title">Nowcast</h1>
+    <div class="city-picker" data-view="city-picker"></div>
+  </header>
+
+  <main class="app-main">
+    <section class="panel panel--map" aria-label="Map">
+      <div class="map" data-view="map"></div>
+      <p class="hint">Click the map to pin a spot.</p>
+    </section>
+    <section class="panel panel--spots" aria-label="Spots" data-view="spot-list"></section>
+    <section class="panel panel--detail" aria-label="Spot detail" data-view="spot-detail"></section>
+  </main>
+
+  <footer class="app-footer" data-view="status-bar"></footer>
+
+  <script src="/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
