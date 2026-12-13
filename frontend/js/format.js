@@ -37,7 +37,7 @@ export const degrees = (v) => (v == null ? "–" : `${Math.round(v).toString().r
 
 export function duration(seconds) {
   const min = Math.max(1, Math.round(seconds / 60));
-  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr${min % 60 ? ` ${min % 60} min` : ""}`;
 }
 
 export function distance(metres) {
@@ -65,12 +65,15 @@ export const conditionName = (condition, isDay = true) => (condition === "clear"
 const RANK = { wind: 1, rain: 1, snow: 2, heavy_rain: 2, storm: 3 };
 export const rank = (condition) => RANK[condition] ?? 0;
 
-/** The sentence for a headline. subject: "place:3", "trip:1", "watch:2", "route" or "test". */
+/** Ways of travelling, as the mode bar names them. */
+export const MODES = { drive: "Car", bicycle: "Cycle", walk: "Walk" };
+
+/** The sentence for a headline. subject: "place:3", "trip:1", "watch:2", "plan", "route" or "test". */
 export function headlineText(h, subject = "", now = nowSeconds()) {
   const what = h.kind === "cloudy" ? "Heavy cloud cover" : CONDITIONS[h.kind];
   if (h.phase === "lasting") return `${what} for the next few hours`;
   if (h.phase === "ending") return `${what} easing ${until(h.ends_at, now)}`;
-  if (/^(trip|route)/.test(subject)) return `${what} along your route ${until(h.starts_at, now)}`;
+  if (/^(trip|route|plan)/.test(subject)) return `${what} along your route ${until(h.starts_at, now)}`;
   return h.kind === "cloudy" ? `${what} ${until(h.starts_at, now)}` : `${what} starting ${until(h.starts_at, now)}`;
 }
 

@@ -52,7 +52,7 @@ page is open. Google has no minute forecast or rain imagery for Japan and South 
 |---|---|---|
 | Map | OpenFreeMap | Google |
 | Search and place names | Photon | Google |
-| Roads | OSRM's public demo server, no traffic | Google, with traffic |
+| Roads | OSRM servers: the public demo for cars, FOSSGIS for bikes and walking; no traffic | Google, with traffic by car |
 | Forecast | Open-Meteo | Google and Open-Meteo |
 | Ten days, sunrise, air quality | Open-Meteo | Open-Meteo |
 | Rain imagery | none | around your places and along the route |
@@ -67,9 +67,19 @@ The places you search for, and your location if you allow it, go to the services
 - **Where to?**, on the map, finds a place. Moving the map renames the pin as you go. The star saves it.
 - **Drag along the dots** to move through time. On a place that is the next 24 hours; on a route it is
   when you leave, and the road takes the colour of the weather you would meet.
-- **Save trip** repeats a route on chosen days, and warns you up to 4 hours before you leave.
+- **Car, Cycle, Walk** sit above every route, each with its time, distance and the weather on the way.
+  The other two show faintly on the map. With a Google key, the car route also shows slow and jammed
+  stretches; tap a marker for the road and the delay.
+- **Start** begins a **movement plan**: every stop shows when you get there and its weather then, an X
+  takes a stop out, and **End Movement Plan** stops it. It stays on after a reload until you end it.
+- **Save trip** repeats a route on chosen days, by car, bike or on foot, and warns you up to 4 hours
+  before you leave. Saved trips and places show their weather, and an X deletes one.
+- **The location button** asks your browser the first time, then keeps following you while the page is
+  open. If location is blocked, it says how to allow it and shows your last place instead. Phones need
+  the https address for this.
 - **Alert me** watches a place during hours you choose.
-- **Start** gives turn-by-turn directions near the start of the route, and a step-through elsewhere.
+- **Directions**, in a movement plan, gives turn-by-turn near the start of the route, and a
+  step-through elsewhere.
 
 Alerts need the page open; a background tab is fine. **Send a test alert**, under the bell, checks that
 they reach you.
@@ -106,7 +116,8 @@ Everything is optional. Copy `.env.example` to `.env` to change:
 | `NOWCAST_HOST`, `NOWCAST_PORT` | `0.0.0.0`, `8000` | Where it listens. `127.0.0.1` keeps it to this computer. |
 | `NOWCAST_HTTPS_PORT` | `8443` | HTTPS for phones (see above). `0` turns it off. |
 | `NOWCAST_CERT`, `NOWCAST_KEY` | empty | Your own certificate instead of the self-signed one. |
-| `PHOTON_URL`, `OSRM_URL` | the public servers | Search and roads without a key. |
+| `PHOTON_URL`, `OSRM_URL` | the public servers | Search and car roads without a key. |
+| `OSRM_BIKE_URL`, `OSRM_FOOT_URL` | the FOSSGIS servers | Bike and walking routes without a key. |
 | `OLLAMA_MODELS` | `qwen3:4b,llama3.2:3b,phi4-mini,gemma3:4b` | `name=weight` gives a model's vote more weight. Leave empty to turn models off. |
 | `OLLAMA_URL`, `OLLAMA_TIMEOUT_SECONDS` | `http://localhost:11434`, `90` | |
 

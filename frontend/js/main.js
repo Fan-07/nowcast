@@ -6,6 +6,7 @@ import { button, iconButton } from "./components/parts.js";
 import { fill, h } from "./dom.js";
 import { headlineText } from "./format.js";
 import { icon } from "./icons.js";
+import { createLocator, trouble } from "./locate.js";
 import { createMap } from "./map/index.js";
 import { stretches } from "./nav.js";
 import { announce, enableNotifications } from "./notifications.js";
@@ -24,14 +25,15 @@ const MAP_VIEWS = { map: exploreView, find: findView, place: placeView, route: r
 const VIEWS = { ...WEATHER_VIEWS, ...SHARED_VIEWS, ...MAP_VIEWS };
 const REOPENED = ["map", "place", "route", "drive"]; // what a reload returns to; a new visit starts at the weather
 const LAST_VIEW = "nowcast.view", CHOSEN = "nowcast.place";
-const POLL_MS = 60000, NOTICE_MS = 6000, REVEAL_MS = 700, PERMISSION_WAIT_MS = 8000, LOCATION_WAIT_MS = 6000;
+const POLL_MS = 60000, NOTICE_MS = 6000, HELP_MS = 14000, REVEAL_MS = 700, PERMISSION_WAIT_MS = 8000;
+const MOVED_DEGREES = 0.002; // about 200 m: far enough to save where you are again
 const LEAVE_MS = 300, ARRIVE_MS = 1400; // as long as the fades in styles/transitions.css
 const DAYS_MS = 3600000, RETRY_MS = 60000, UNSAVED_SECONDS = 600;
 
 const slot = Object.fromEntries([...document.querySelectorAll("[data-slot]")].map((el) => [el.dataset.slot, el]));
 /** chosen: { id } of a saved place or { place } for another one, shown on the weather screen. */
 const state = { server: null, position: null, chosen: {} };
-let trail = [], view = null, mode = null, opening = 0, mapReady = null, map = null, badges = null, snapshot = "", shownRain = "", drawn = null, noticeTimer, arriveTimer;
+let config = {}, trail = [], view = null, mode = null, opening = 0, mapReady = null, map = null, badges = null, snapshot = "", shownRain = "", drawn = null, noticeTimer, arriveTimer;
 
 // --- moving between views ---
 
@@ -173,7 +175,7 @@ function drawHeadline() {
 const weather = (hour) => hour && { condition: hour.condition, temperature: hour.temperature, isDay: hour.is_day };
 
 /** Weather appears only on saved or chosen places and along the route, never elsewhere. */
-function drawMap({ places, extra, at = 0, pin, route, departure, stops, driver, keep }) {
+function drawMap({ places, extra, at = 0, pin, route, departure, stops, driver, keep, ghosts, hazards }) {
   slot.pin.hidden = !pin;
   if (keep) return;
   const list = [], spots = [];
@@ -194,15 +196,27 @@ function drawMap({ places, extra, at = 0, pin, route, departure, stops, driver, 
     });
     drawRoad(route, samples);
     drawRain(route.points, [], departure?.at ?? 0);
+    for (const x of hazards ?? []) list.push({ ...x, kind: "hazard", delay: route.delay });
   } else if (drawn) {
     drawn = null;
     map.road([]);
   }
   if (!route && !places) drawRain([], [], 0);
+  drawExtras(route, ghosts ?? []);
   const me = driver ?? state.position ?? state.server.places.find((p) => p.role === "here");
   const atStart = route && !driver && me && Math.hypot(me.lat - route.points[0][0], me.lon - route.points[0][1]) < 0.002;
   if (me && !atStart) list.push({ key: "me", kind: "me", lat: me.lat, lon: me.lon });
   badges(list);
+}
+
+let extras = "";
+/** Traffic over the route and the other ways of travelling under it, redrawn only when changed. */
+function drawExtras(route, ghosts) {
+  const traffic = route?.traffic ?? [], key = JSON.stringify([traffic, ghosts.map((g) => [g.length, g[0], g.at(-1)])]);
+  if (key === extras) return;
+  extras = key;
+  map.traffic(traffic);
+  map.ghosts(ghosts);
 }
 
 const roadParts = (route, samples, upTo) =>
@@ -240,11 +254,11 @@ function drawRain(road, spots, at) {
 
 // --- messages ---
 
-function say(text) {
+function say(text, ms = NOTICE_MS) {
   clearTimeout(noticeTimer);
   slot.notice.textContent = text;
   slot.notice.hidden = !text;
-  if (text) noticeTimer = setTimeout(() => (slot.notice.hidden = true), NOTICE_MS);
+  if (text) noticeTimer = setTimeout(() => (slot.notice.hidden = true), ms);
 }
 async function act(work) {
   document.body.toggleAttribute("data-busy", true);
@@ -289,44 +303,62 @@ async function poll() {
 // --- where you are ---
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const toPosition = ({ coords: c }) => ({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy });
-function findMe() {
-  return new Promise((done) => {
-    if (!navigator.geolocation) return done(null);
-    navigator.geolocation.getCurrentPosition((p) => {
-      state.position = toPosition(p);
-      api.here(state.position.lat, state.position.lon).then(reload).catch((e) => say(e.message));
-      refresh();
-      done(state.position);
-    }, () => done(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
-  });
+let saved = null, saving = null;
+const locator = createLocator({
+  onFix(position) {
+    const first = !state.position;
+    state.position = position;
+    if (first && trail.at(-1) === MAP_ROOT) map?.fly(position, 13);
+    if (!saved || Math.hypot(position.lat - saved.lat, position.lon - saved.lon) > MOVED_DEGREES) saveHere(position);
+    refresh();
+  },
+  onState(next) {
+    for (const b of document.querySelectorAll("[data-locate]")) b.dataset.state = next;
+  },
+});
+/** Where you are becomes the "here" place: named after its area, with its own nowcast. */
+function saveHere(position) {
+  saved = position;
+  saving = api.here(position.lat, position.lon).then(async (place) => { await reload(); return place; }, (e) => { saved = null; say(e.message); return null; });
+  return saving;
 }
-function watchPosition(onMove) {
-  if (!navigator.geolocation) return () => {};
-  const id = navigator.geolocation.watchPosition((p) => onMove((state.position = toPosition(p))), () => {}, { enableHighAccuracy: true, maximumAge: 1000 });
-  return () => navigator.geolocation.clearWatch(id);
+const secureAddress = () => (config.https_port && !window.isSecureContext ? `https://${location.hostname}:${config.https_port}${location.pathname}` : null);
+
+/** The location button. Asks the browser, then shows where you are; or explains what to change. */
+async function findMe() {
+  const { position, reason } = await locator.locate();
+  if (position) {
+    if (mode === "map") map.fly(position, 14);
+    const here = await saving;
+    if (here?.id && mode !== "map") { state.chosen = { id: here.id }; localStorage.setItem(CHOSEN, here.id); refresh(); }
+    return;
+  }
+  const base = fallbackPlace();
+  if (base && mode === "map") map.fly(base, 13);
+  say(`${trouble(reason, secureAddress())}${base ? ` Showing ${nameOf(base)} until then.` : ""}`, HELP_MS);
 }
-async function centreOnMe() {
-  const me = await Promise.race([findMe(), wait(LOCATION_WAIT_MS)]); // the browser's question may go unanswered
-  if (me) return map.fly(me, 14);
-  const base = basePlace();
-  if (base) map.fly(base, 13);
-  say(base ? `Your location is off, so this is ${base.role === "here" ? "where you last were" : base.name}.` : "Your location is off. Allow it for this page, or search for a place.");
-}
-/** Where things start from: the device, else home, else work, else the first saved place. */
-const basePlace = () => state.position ?? state.server.places[0];
+const locateButton = () => iconButton("locate", "Your location", findMe, { "data-locate": "", "data-state": locator.state, "data-focus": "locate" });
+/** Without a fix: home, else where you last were, else the first saved place. */
+const fallbackPlace = () => { const { places } = state.server; return places.find((p) => p.role === "home") ?? places.find((p) => p.role === "here") ?? places[0]; };
+/** Where things start from: the device, else the fallback. */
+const basePlace = () => state.position ?? fallbackPlace();
 
 const app = {
-  api, state, current, choose, days, nameOf, toMap, go, back, home, refresh, reload, act, say, fill, announce, watchPosition, revealRoad,
+  api, state, current, choose, days, nameOf, toMap, toWeather, go, back, home, refresh, reload, act, say, fill, announce, revealRoad, locateButton,
+  locate: findMe,
+  watchPosition: (onMove) => locator.watch(onMove),
+  /** Stops following the plan; saved trips and places stay as they are. */
+  endPlan: () => act(async () => {
+    await api.endPlan();
+    await reload();
+    say("Movement plan ended. Your saved trips and places are unchanged.");
+    if (trail.at(-1).name === "drive") { home(); app.overview(); }
+  }),
   get map() { return map; },
   overview() { const base = basePlace(); if (base) map.fly(base, 12); },
   startFor(target) {
     const from = state.server.places.find((p) => Math.hypot(p.lat - target.lat, p.lon - target.lon) > 0.002);
     return from && { name: from.name, lat: from.lat, lon: from.lon };
-  },
-  async locate() {
-    const me = await Promise.race([findMe(), wait(LOCATION_WAIT_MS)]);
-    if (!me) throw new Error("Your location is off. Allow it for this page, or search for a place.");
   },
   dismiss: (id) => act(async () => { await api.dismissAlert(id); await reload(); }),
   /** Ask, but don't wait forever for an answer. */
@@ -355,9 +387,9 @@ async function loadMap(config) {
 
 async function start() {
   fill(slot.brand, iconButton("weather", "Weather", toWeather), h("p", { class: "wordmark" }, "Nowcast"));
-  fill(slot.tools, iconButton("bell", "Alerts", () => trail.at(-1).name !== "alerts" && go("alerts")), iconButton("locate", "Go to your location", centreOnMe));
+  fill(slot.tools, iconButton("bell", "Alerts", () => trail.at(-1).name !== "alerts" && go("alerts")), locateButton());
   state.chosen = { id: +localStorage.getItem(CHOSEN) };
-  const [config] = await Promise.all([api.config(), reload()]);
+  [config] = await Promise.all([api.config(), reload()]);
   mapReady = loadMap(config);
   mapReady.catch(() => {}); // reported when the map is asked for
   trail = [WEATHER_ROOT];
@@ -367,7 +399,7 @@ async function start() {
     if (last.name !== "map") trail.push(last);
   }
   open();
-  findMe().then((me) => me && trail.at(-1) === MAP_ROOT && map?.fly(me, 12));
+  locator.resume();
   api.live(poll);
   setInterval(poll, POLL_MS);
   setInterval(refresh, POLL_MS / 2); // keeps "in 35 min" honest

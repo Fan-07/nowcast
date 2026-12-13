@@ -32,6 +32,7 @@ Lon = Annotated[float, Field(ge=-180, le=180)]
 Clock = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 Days = Annotated[str, Field(pattern=r"^[0-6]{1,7}$")]
 Role = Literal["", "home", "work"]
+Mode = Literal["drive", "bicycle", "walk"]
 SESSION = r"^[A-Za-z0-9_-]{0,64}$"
 
 
@@ -60,12 +61,25 @@ class RouteIn(BaseModel):
 
 class RouteAsk(RouteIn):
     around: int | None = None
+    mode: Mode = "drive"
 
 
 class TripIn(RouteIn):
     name: Name
     depart: Clock
     days: Days = "0123456"
+    mode: Mode = "drive"
+
+
+class PlanIn(RouteIn):
+    name: Name
+    mode: Mode = "drive"
+
+
+class PlanStops(BaseModel):
+    """What is left of a plan. Fewer than two stops ends it."""
+
+    stops: list[Stop] = Field(max_length=7)
 
 
 class WatchIn(BaseModel):
@@ -140,6 +154,7 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
             "map": "google" if google else "open",
             "rain_tiles": google,
             "key": settings.google_browser_key if google else "",
+            "https_port": settings.https_port,
         }
 
     @app.get("/api/state")
@@ -195,6 +210,23 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     @app.post("/api/route")
     async def route(body: RouteAsk):
         return await service.route(**body.model_dump())
+
+    @app.post("/api/route/modes")
+    async def route_modes(body: RouteIn):
+        return await service.modes(body.model_dump()["stops"])
+
+    # --- the movement plan being followed now
+    @app.post("/api/plan", status_code=201)
+    async def start_plan(body: PlanIn):
+        return await service.start_plan(**body.model_dump())
+
+    @app.put("/api/plan")
+    async def change_plan(body: PlanStops):
+        return await service.change_plan(body.model_dump()["stops"])
+
+    @app.delete("/api/plan", status_code=204)
+    def end_plan() -> None:
+        service.end_plan()
 
     @app.post("/api/trips", status_code=201)
     async def add_trip(body: TripIn):
