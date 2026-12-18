@@ -149,3 +149,20 @@ def test_ten_days_and_air(api, web):
     assert len(web.calls) == asked  # kept for an hour
     web.fail.add("air")
     assert api.get("/api/days", params=here | {"lat": 50}).json()["air"] is None
+
+
+def test_radar_gives_the_newest_picture_and_asks_at_most_every_five_minutes(api, web):
+    frame = api.get("/api/radar").json()
+    assert frame["tiles"] == "https://tiles.example/v2/radar/new/256/{z}/{x}/{y}/2/1_1.png"
+    assert frame["max_zoom"] == 7 and "RainViewer" in frame["credit"]
+    api.get("/api/radar")
+    assert web.count("api.rainviewer.com") == 1
+
+
+def test_radar_off_or_down_means_no_tiles(make_service, web):
+    with TestClient(create_app(make_service(radar=False), poll=False)) as off:
+        assert off.get("/api/radar").json() == {"tiles": ""}
+    web.fail.add("radar")
+    with TestClient(create_app(make_service(), poll=False)) as down:
+        assert down.get("/api/radar").json() == {"tiles": ""}
+    assert web.count("api.rainviewer.com") == 1

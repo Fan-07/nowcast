@@ -166,6 +166,10 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
             "https_port": settings.https_port,
         }
 
+    @app.get("/api/radar")
+    async def live_radar() -> dict:
+        return await service.radar()
+
     @app.get("/api/state")
     def state() -> dict:
         return service.state()

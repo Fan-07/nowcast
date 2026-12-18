@@ -48,6 +48,8 @@ export const api = {
   removeWatch: (id) => call(`/watches/${id}`, "DELETE"),
   dismissAlert: (id) => call(`/alerts/${id}/dismiss`, "POST"),
   testAlert: () => call("/alerts/test", "POST"),
+  /** The newest weather-radar picture: { tiles, at, max_zoom, credit }, or { tiles: "" }. */
+  radar: () => call("/radar"),
   rainTile: (z, x, y, at) => `/api/rain/${z}/${x}/${y}?${query({ at })}`,
   /** Runs onChange the moment the server has something new. Reconnects by itself. */
   live: (onChange) => { new EventSource("/api/live").onmessage = onChange; },

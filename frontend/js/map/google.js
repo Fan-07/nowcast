@@ -103,6 +103,7 @@ export async function createMap(box, { key, palette, onTap, onMove, padding }) {
       trafficLines.forEach((l) => l.setMap(null));
       trafficLines = stretches.map((t) => new Polyline({ map, path: path(t.points), strokeColor: palette.traffic[t.speed], strokeWeight: 3, clickable: false, zIndex: 4 }));
     },
+    radar() {}, // Google has its own rain imagery, along the route
     rain(mask) {
       map.overlayMapTypes.clear();
       rain = mask && {

@@ -29,7 +29,7 @@ const POLL_MS = 60000, NOTICE_MS = 6000, HELP_MS = 14000, REVEAL_MS = 700, PERMI
 const MOVED_DEGREES = 0.002; // about 200 m: far enough to save where you are again
 const ROUGH_METRES = 3000; // a fix this vague came from the network, not from GPS
 const LEAVE_MS = 300, ARRIVE_MS = 1400; // as long as the fades in styles/transitions.css
-const DAYS_MS = 3600000, RETRY_MS = 60000, UNSAVED_SECONDS = 600;
+const DAYS_MS = 3600000, RETRY_MS = 60000, UNSAVED_SECONDS = 600, RADAR_MS = 300000;
 
 const slot = Object.fromEntries([...document.querySelectorAll("[data-slot]")].map((el) => [el.dataset.slot, el]));
 /** chosen: { id } of a saved place or { place } for another one, shown on the weather screen. */
@@ -387,6 +387,9 @@ async function loadMap(config) {
   const base = current() ?? basePlace();
   if (base) map.jump(base, 12);
   addEventListener("resize", () => map.resize());
+  const radar = () => api.radar().then((frame) => map.radar(frame)).catch(() => {}); // the map is fine without it
+  radar();
+  setInterval(radar, RADAR_MS);
 }
 
 async function start() {
