@@ -83,6 +83,7 @@ class Delta(BaseModel):
     before: float | None
     after: float | None
     change: float | None  # None when either end is missing; never interpolated
+    daily_cycle: float | None = None  # the usual change at these hours; flagged on the rest
     flagged: bool = False
 
 

@@ -8,7 +8,8 @@ max_age_hours = 3           # ignore a source whose last good fetch is older tha
 # Negative = a fall, positive = a rise. 1 h and 2 h changes are always both computed.
 [signals.pressure]
 window_hours = 2
-change = -2.0               # hPa
+change = -2.0               # hPa, on top of the usual daily rise and fall
+daily_cycle = true          # compare with the same hours on other days, so the daily dip is ignored
 
 [signals.rain]
 window_hours = 1
