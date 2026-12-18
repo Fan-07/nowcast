@@ -141,7 +141,9 @@ class FakeWeb:
     def __init__(self):
         self.rain: dict[str, list[float]] = {}  # model -> mm per hour from BASE - 3 h
         self.roads = True
-        self.fail: set[str] = set()  # "google", "minutes", "open_meteo", "air", "bicycle", "walk"
+        self.fail: set[str] = (
+            set()
+        )  # "google", "minutes", "open_meteo", "air", "bicycle", "walk", "radar"
         self.calls: list[httpx.Request] = []
         self.route_asks: list[dict] = []  # bodies sent to Google Routes
 
@@ -168,6 +170,16 @@ class FakeWeb:
             return self.osrm(path, kmh=5 if walking else 15)
         if host.endswith("googleapis.com"):
             return self.google(request, path, q)
+        if host == "api.rainviewer.com":
+            if "radar" in self.fail:
+                return httpx.Response(503)
+            frames = [
+                {"time": NOW - 1200, "path": "/v2/radar/old"},
+                {"time": NOW - 600, "path": "/v2/radar/new"},
+            ]
+            return httpx.Response(
+                200, json={"host": "https://tiles.example", "radar": {"past": frames}}
+            )
         raise AssertionError(f"unexpected call: {request.url}")
 
     def open_meteo(self, q: dict) -> httpx.Response:

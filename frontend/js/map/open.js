@@ -3,6 +3,7 @@ import * as maplibre from "../../vendor/maplibre/maplibre-gl.mjs";
 import { openStyle } from "./open-style.js";
 
 const LABEL_ROOM = 44; // so labels at the ends of a route are not cut off
+const RADAR_OPACITY = 0.55; // the roads and the route stay readable through it
 const toLngLat = ({ lat, lon }) => [lon, lat];
 const zoomed = (far, near) => ["interpolate", ["linear"], ["zoom"], 8, far, 13, near];
 const line = ({ condition, points }, color) => ({
@@ -63,6 +64,13 @@ export async function createMap(box, { palette, onTap, onMove, padding }) {
     ghosts: (lines) => map.getSource("ghosts").setData({ type: "FeatureCollection", features: lines.map((points) => line({ points }, () => palette.ghost)) }),
     traffic: (stretches) => map.getSource("traffic").setData({ type: "FeatureCollection", features: stretches.map((t) => line({ condition: t.speed, points: t.points }, (speed) => palette.traffic[speed])) }),
     rain() {}, // imagery needs a Google key
+    radar(frame) {
+      const source = map.getSource("radar");
+      if (!frame.tiles) { if (source) { map.removeLayer("radar"); map.removeSource("radar"); } return; }
+      if (source) { source.setTiles([frame.tiles]); return; }
+      map.addSource("radar", { type: "raster", tiles: [frame.tiles], tileSize: 256, maxzoom: frame.max_zoom, attribution: frame.credit });
+      map.addLayer({ id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": RADAR_OPACITY, "raster-fade-duration": 0 } }, "ghost-line");
+    },
     fit(points) {
       const bounds = new maplibre.LngLatBounds();
       for (const [lat, lon] of points) bounds.extend([lon, lat]);
