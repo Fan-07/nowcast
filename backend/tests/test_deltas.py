@@ -1,6 +1,7 @@
 import pytest
-from helpers import BASE, HOUR, NOW, cfg, flat, ramp
+from helpers import BASE, HOUR, NOW, cfg, flat, ramp, series
 from nowcast.engine.deltas import compute_deltas
+from nowcast.schema import Series
 
 
 def flagged(series, signal):
@@ -57,3 +58,43 @@ def test_missing_value_is_none_not_guessed():
     gaps = [d for d in compute_deltas(s, NOW, cfg()) if d.signal == "cape" and d.change is None]
     # +1 h is missing: the deltas ending there (1 h, 2 h) and starting there (+2 h 1 h, +3 h 2 h)
     assert len(gaps) == 4 and not any(d.flagged for d in gaps)
+
+
+def days(dips: dict[int, float]) -> Series:
+    """Pressure for three days from BASE - 3 h: 1010 hPa, falling by dips[day] between +0 h and +2 h."""
+    rows = {}
+    for h in range(-3, 56):
+        day, hour = divmod(h, 24)
+        rows[h] = {"surface_pressure": 1010.0 + (dips.get(day, 0.0) if hour >= 2 else 0.0)}
+    return series("ICON", rows)
+
+
+def test_the_same_dip_every_day_is_the_daily_cycle_not_a_shift():
+    assert flagged(days({0: -2.6, 1: -2.5, 2: -2.4}), "pressure") == []
+
+
+def test_a_dip_only_today_is_flagged():
+    d, *_ = flagged(days({0: -2.6}), "pressure")
+    assert (d.change, d.daily_cycle) == (-2.6, 0.0)
+
+
+def test_a_front_tomorrow_does_not_hide_a_front_today():
+    d, *_ = flagged(days({0: -4.0, 1: -4.0, 2: -0.5}), "pressure")
+    assert d.daily_cycle == -0.5
+
+
+def test_a_drop_on_top_of_the_daily_dip_still_counts():
+    d, *_ = flagged(days({0: -5.0, 1: -2.5, 2: -2.5}), "pressure")
+    assert (d.change, d.daily_cycle) == (-5.0, -2.5)
+
+
+def test_only_pressure_uses_the_daily_cycle():
+    assert all(
+        d.daily_cycle is None
+        for d in compute_deltas(flat("GFS"), NOW, cfg())
+        if d.signal != "pressure"
+    )
+
+
+def test_a_day_steadier_than_usual_is_not_a_drop():
+    assert flagged(days({1: 2.5, 2: 2.5}), "pressure") == []
