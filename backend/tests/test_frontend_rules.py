@@ -81,3 +81,15 @@ def test_page_logic():
     tests = sorted(map(str, (FRONTEND / "tests").glob("*.test.mjs")))
     run = subprocess.run([node, "--test", *tests], check=False, capture_output=True, text=True)
     assert run.returncode == 0, run.stdout
+
+
+def test_installable():
+    import json
+
+    manifest = json.loads((FRONTEND / "manifest.json").read_text())
+    sizes = {i["sizes"] for i in manifest["icons"]}
+    assert {"192x192", "512x512"} <= sizes and manifest["display"] == "standalone"
+    assert all((FRONTEND / i["src"]).exists() for i in manifest["icons"])
+    page = (FRONTEND / "index.html").read_text()
+    assert 'rel="manifest"' in page and 'rel="apple-touch-icon"' in page
+    assert "/api/" in (FRONTEND / "sw.js").read_text()  # weather is never served from the cache
