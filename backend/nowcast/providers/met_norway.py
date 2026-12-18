@@ -78,13 +78,13 @@ def _steps(payload: dict) -> list[tuple[int, dict]]:
 
 
 def parse(payload: dict, spot: Spot, now: int) -> Series:
-    """Hourly rows from now - 3 h to now + 36 h. Rain and the weather code describe the hour
+    """Hourly rows from now - 3 h to now + 56 h. Rain and the weather code describe the hour
     ending at each row, like the other sources, so each comes from the step an hour earlier."""
     steps = [(t, d) for t, d in _steps(payload) if "next_1_hours" in d]
     ahead = {t + HOUR: d["next_1_hours"] for t, d in steps}
     hourly = []
     for t, data in steps:
-        if not now - 3 * HOUR <= t <= now + 36 * HOUR:
+        if not now - 3 * HOUR <= t <= now + 56 * HOUR:
             continue
         inst = (data.get("instant") or {}).get("details") or {}
         own = data["next_1_hours"].get("summary", {}).get("symbol_code")

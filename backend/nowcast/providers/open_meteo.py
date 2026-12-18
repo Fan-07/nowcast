@@ -129,7 +129,7 @@ class OpenMeteo:
             "timeformat": "unixtime",
             "timezone": "GMT",
             "past_hours": 3,
-            "forecast_hours": 36,
+            "forecast_hours": 56,  # two days past the 4 h window, for the daily pressure rhythm
             "past_minutely_15": 4,
             "forecast_minutely_15": 24,
         }
