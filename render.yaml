@@ -1,0 +1,23 @@
+# Render blueprint: New > Blueprint > pick this repo. Free plan.
+# Heads up: the free plan wipes the disk when it sleeps or restarts (see docs/PLAN.md).
+services:
+  - type: web
+    name: nowcast
+    runtime: python
+    plan: free
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    startCommand: uv run nowcast
+    healthCheckPath: /api/config
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: NOWCAST_PORT
+        value: "10000"
+      - key: NOWCAST_HTTPS_PORT
+        value: "0"  # Render serves https itself
+      - key: NOWCAST_DEVICES
+        value: "on"  # every phone and computer gets its own places
+      - key: OLLAMA_MODELS
+        value: ""  # no GPU on Render; the local AI stays on your own computer
+      - key: NOWCAST_CONTACT
+        value: https://fan-07.github.io
