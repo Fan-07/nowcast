@@ -41,7 +41,8 @@ class Settings:
     cert_file: str = ""  # empty: a self-signed certificate is made in data/ when openssl exists
     key_file: str = ""
     tunnel: bool = False  # a public https address through Cloudflare, for the phone away from home
-    passcode: str = ""  # asked once of anyone coming through the tunnel; made up when empty
+    passcode: str = ""
+    contact: str = "https://fan-07.github.io"  # given to push services with each alert  # asked once of anyone coming through the tunnel; made up when empty
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
 
@@ -91,6 +92,7 @@ def load_settings() -> Settings:
         key_file=env("NOWCAST_KEY", "").strip(),
         tunnel=env("NOWCAST_TUNNEL", "").strip().lower() in ("on", "1", "true", "yes"),
         passcode=env("NOWCAST_PASSCODE", "").strip(),
+        contact=env("NOWCAST_CONTACT", "").strip() or Settings.contact,
     )
 
 

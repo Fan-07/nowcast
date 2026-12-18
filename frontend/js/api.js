@@ -48,6 +48,8 @@ export const api = {
   removeWatch: (id) => call(`/watches/${id}`, "DELETE"),
   dismissAlert: (id) => call(`/alerts/${id}/dismiss`, "POST"),
   testAlert: () => call("/alerts/test", "POST"),
+  pushKey: () => call("/push/key"),
+  pushOn: ({ endpoint, keys }) => call("/push", "POST", { endpoint, keys }),
   /** The newest weather-radar picture: { tiles, at, max_zoom, credit }, or { tiles: "" }. */
   radar: () => call("/radar"),
   rainTile: (z, x, y, at) => `/api/rain/${z}/${x}/${y}?${query({ at })}`,

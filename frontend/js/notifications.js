@@ -1,3 +1,4 @@
+import { api } from "./api.js";
 import { headlineText } from "./format.js";
 
 // Browser notifications and the chime. Each alert is announced once, across tabs and reloads.
@@ -12,6 +13,26 @@ export const chimeOn = () => localStorage.getItem(CHIME) === "on";
 
 export async function enableNotifications() {
   if (notificationState() === "default") await Notification.requestPermission();
+  await enablePush();
+}
+
+const fromBase64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+/** Alerts with the app closed: asks the browser's push service for an address and hands it to the server. */
+export async function enablePush() {
+  if (notificationState() !== "granted" || !("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+  try {
+    const worker = await navigator.serviceWorker.ready;
+    let subscription = await worker.pushManager.getSubscription();
+    if (!subscription) {
+      const { key } = await api.pushKey();
+      subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64(key) });
+    }
+    await api.pushOn(subscription.toJSON());
+    return true;
+  } catch {
+    return false; // the page still shows alerts while it is open
+  }
 }
 
 /** Call from a click: browsers only allow sound after one. */

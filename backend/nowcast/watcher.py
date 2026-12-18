@@ -44,6 +44,7 @@ class Watcher:
     ):
         self.store, self.cfg, self.live, self.now = store, cfg, live, now
         self.series, self.pending = series, pending
+        self.on_raise: Callable[[dict], None] | None = None  # told about each new alert
 
     @property
     def lead(self) -> int:
@@ -100,6 +101,7 @@ class Watcher:
             self.store.revise_alert(subject, label, news, expires)
         else:
             self.store.raise_alert(subject, occurrence, label, news, self.now(), expires)
+            self._raised(subject)
 
     def dismiss(self, alert_id: int) -> None:
         if not self.store.dismiss_alert(alert_id):
@@ -115,4 +117,9 @@ class Watcher:
         now = self.now()
         news = Headline(kind="storm", phase="starting", starts_at=now + 45 * 60, severity=3)
         self.store.raise_alert("test", now, "Test alert", news, now, now + TEST_ALERT_SECONDS)
+        self._raised("test")
         self.live.publish()
+
+    def _raised(self, subject: str) -> None:
+        if self.on_raise and (alert := self.store.alert(subject)):
+            self.on_raise(alert)
