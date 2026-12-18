@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import secrets
 import shutil
 import socket
 import subprocess
@@ -10,10 +11,17 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as UrlPart
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    RedirectResponse,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
+from . import tunnel
 from .config import ROOT, load_engine_config, load_settings
 from .errors import NoRoute, NotFound, PlaceLimit
 from .providers.base import SourceError
@@ -304,6 +312,24 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     def index() -> FileResponse:
         return FileResponse(FRONTEND / "index.html")
 
+    key = tunnel.passcode(settings) if settings.tunnel else ""
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        """Through the tunnel, only a browser that has been given the passcode gets in."""
+        if not key or not tunnel.through_tunnel(request.headers, request.url.hostname or ""):
+            return await call_next(request)
+        if secrets.compare_digest(request.cookies.get(tunnel.COOKIE, ""), key):
+            return await call_next(request)
+        if secrets.compare_digest(request.query_params.get("key", ""), key):
+            back = RedirectResponse(request.url.path, status_code=303)
+            back.set_cookie(
+                tunnel.COOKIE, key, max_age=400 * 86400, httponly=True, secure=True,
+                samesite="lax",
+            )  # fmt: skip
+            return back
+        return HTMLResponse(LOCKED, status_code=401)
+
     @app.middleware("http")
     async def revalidate(request, call_next):
         """The page is local and changes with the code: always check for a newer copy."""
@@ -383,7 +409,29 @@ async def serve(app: FastAPI, settings, tls: tuple[str, str] | None) -> None:
             ssl_certfile=tls[0], ssl_keyfile=tls[1],
         )  # fmt: skip
         servers.append(uvicorn.Server(secure))
-    await asyncio.gather(*(s.serve() for s in servers))
+    jobs = [s.serve() for s in servers]
+    if settings.tunnel:
+        jobs.append(announce_tunnel(settings))
+    await asyncio.gather(*jobs)
+
+
+async def announce_tunnel(settings) -> None:
+    opened = await tunnel.open_tunnel(settings.port)
+    if not opened:
+        return
+    proc, url = opened
+    print(f"Anywhere, on your phone (open this once): {url}/?key={tunnel.passcode(settings)}")
+    print("  The address is new each time Nowcast starts.")
+    try:
+        await proc.wait()
+    finally:
+        if proc.returncode is None:
+            proc.kill()
+
+
+LOCKED = """<!doctype html><meta name="viewport" content="width=device-width"><title>Nowcast</title>
+<p>Nowcast is private. Open the link the laptop printed when it started (the one ending in ?key=).</p>
+"""
 
 
 def run() -> None:

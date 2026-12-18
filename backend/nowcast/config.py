@@ -39,6 +39,8 @@ class Settings:
     https_port: int = 8443  # 0 turns HTTPS off. Phones need it for location and notifications.
     cert_file: str = ""  # empty: a self-signed certificate is made in data/ when openssl exists
     key_file: str = ""
+    tunnel: bool = False  # a public https address through Cloudflare, for the phone away from home
+    passcode: str = ""  # asked once of anyone coming through the tunnel; made up when empty
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
 
@@ -85,6 +87,8 @@ def load_settings() -> Settings:
         https_port=int(env("NOWCAST_HTTPS_PORT", "") or 8443),
         cert_file=env("NOWCAST_CERT", "").strip(),
         key_file=env("NOWCAST_KEY", "").strip(),
+        tunnel=env("NOWCAST_TUNNEL", "").strip().lower() in ("on", "1", "true", "yes"),
+        passcode=env("NOWCAST_PASSCODE", "").strip(),
     )
 
 
