@@ -35,7 +35,7 @@ from .engine.timeline import HOUR
 from .errors import NoRoute, NotFound, PlaceLimit
 from .geo import distance_km, timezone_at
 from .live import LiveUpdates
-from .providers import met_norway
+from .providers import met_norway, radar
 from .providers.base import TIMEOUT, SourceError
 from .providers.google import GoogleMaps
 from .providers.open_maps import OpenMaps
@@ -53,6 +53,7 @@ TIMELINE_HOURS = 24
 MOVED_KM = 1  # smaller moves of the device do not change its weather
 SAME_PLACE_KM = 0.03
 DAYS_SECONDS = 3600  # the ten-day outlook changes slowly
+RADAR_SECONDS = 300  # radar takes a new picture every 10 minutes
 MODES = ("drive", "bicycle", "walk")
 ROUTE_SECONDS = 900  # how long a computed road and its traffic stay good
 AGENT = "Nowcast/0.1 (local weather app)"  # public map services refuse anonymous clients
@@ -100,6 +101,7 @@ class NowcastService:
         self._at_stops: dict[str, list[dict]] = {}  # weather at each stop, by trip or plan
         self.plans = Plans(store)
         self._days: dict[tuple, tuple[int, dict]] = {}
+        self._radar: tuple[int, dict] = (0, {})
         self._zones: dict[tuple, str] = {}
         for p in store.places():
             self.aggregator.seed(store.series(p["id"]))
@@ -303,6 +305,19 @@ class NowcastService:
             log.warning("ten days from MET Norway instead (Open-Meteo: %s)", e)
             timezone = await self._timezone(lat, lon)
             return timezone, await met_norway.fetch_days(self.client, lat, lon, timezone, now)
+
+    async def radar(self) -> dict:
+        """The newest radar picture, or no tiles when radar is off or out of reach."""
+        if not self.settings.radar:
+            return {"tiles": ""}
+        now = self.now()
+        if now - self._radar[0] >= RADAR_SECONDS:
+            try:
+                self._radar = (now, await radar.latest(self.client))
+            except SourceError as e:
+                log.warning("no radar (%s)", e)
+                return self._radar[1] or {"tiles": ""}
+        return self._radar[1]
 
     async def _air(self, lat: float, lon: float) -> int | None:
         try:

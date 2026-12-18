@@ -4,6 +4,7 @@
 //   ghosts(lines)           [points] the other ways of travelling, faint and dashed
 //   traffic(stretches)      [{ speed: "slow" | "jam", points }] slow parts of the route, drawn over it
 //   rain({ road, spots, at }) rain imagery, cut out around the route and the given points only
+//   radar(frame)            where it is raining right now, over the whole map; { tiles: "" } hides it
 //   jump(point, zoom) fit(points) fly(point, zoom) follow(point, heading) release() center() resize()
 // handlers: onTap({lat,lon}), onMove({lat,lon}) after the user moves the map, padding() -> edges covered by panels
 import { readPalette } from "./palette.js";
