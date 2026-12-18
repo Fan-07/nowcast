@@ -416,6 +416,9 @@ async function start() {
   setInterval(refresh, POLL_MS / 2); // keeps "in 35 min" honest
 }
 
+// Lets the phone install the app and open it with no signal. Browsers only allow it over https.
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+
 start().catch((e) => {
   document.body.dataset.mode = "weather";
   fill(slot.page, h("div", { class: "weather-page weather-page--stopped" }, h("p", { class: "hero__name" }, "Nowcast"), h("p", { role: "alert" }, e.message), button("Try again", () => location.reload(), true)));
