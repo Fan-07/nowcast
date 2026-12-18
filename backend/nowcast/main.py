@@ -23,6 +23,12 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from . import tunnel
 from .config import ROOT, load_engine_config, load_settings
+from .devices import COOKIE as DEVICE_COOKIE
+from .devices import VALID as VALID_DEVICE
+from .devices import Current, Devices
+from .devices import TooMany as TooManyDevices
+from .devices import current as current_device
+from .devices import new_id as new_device_id
 from .errors import NoRoute, NotFound, PlaceLimit
 from .providers.base import SourceError
 from .providers.google import GoogleMaps
@@ -106,15 +112,40 @@ class WatchIn(BaseModel):
         return v
 
 
-def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
+def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
+    """One service at home; one per device when hosted (see devices.py)."""
+    devices = target if isinstance(target, Devices) else Devices.only(target)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        await service.start(poll=poll)
+        await devices.start(poll=poll)
         yield
-        await service.stop()
+        await devices.stop()
 
     app = FastAPI(title="Nowcast", lifespan=lifespan)
-    settings = service.settings
+    settings = devices.base
+    service = Current()  # the calling device's own service, inside a request
+
+    @app.middleware("http")
+    async def device(request: Request, call_next):
+        if not request.url.path.startswith("/api/"):
+            return await call_next(request)
+        mine = request.cookies.get(DEVICE_COOKIE, "")
+        fresh = not devices.single and not VALID_DEVICE.match(mine)
+        if fresh:
+            mine = new_device_id()
+        try:
+            current_device.set(await devices.get(mine))
+        except TooManyDevices:
+            return JSONResponse({"detail": "Nowcast is full right now. Try again later."}, 503)
+        response = await call_next(request)
+        if fresh:
+            secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+            response.set_cookie(
+                DEVICE_COOKIE, mine, max_age=400 * 86400, httponly=True, samesite="lax",
+                secure=secure,
+            )  # fmt: skip
+        return response
 
     @app.exception_handler(NotFound)
     async def not_found(_: Request, e: NotFound):
@@ -443,7 +474,10 @@ def run() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     settings = load_settings()
-    service = NowcastService(settings, Store(settings.db_path), load_engine_config())
+    if settings.devices:
+        service = Devices.hosted(settings, load_engine_config())
+    else:
+        service = NowcastService(settings, Store(settings.db_path), load_engine_config())
     tls = certificate(settings)
     here, *network = addresses(settings, bool(tls))
     print(f"Nowcast running at {here}")

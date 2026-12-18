@@ -27,6 +27,8 @@ class Settings:
     osrm_bike_url: str = "https://routing.openstreetmap.de/routed-bike"
     osrm_foot_url: str = "https://routing.openstreetmap.de/routed-foot"
     max_places: int = 12
+    devices: bool = False  # hosted: each phone or computer gets its own places and alerts
+    max_devices: int = 500
     radar: bool = True  # live rain radar on the map (RainViewer, no key)
     weatherapi_key: str = ""
     openweathermap_key: str = ""
@@ -76,6 +78,8 @@ def load_settings() -> Settings:
         osrm_bike_url=(env("OSRM_BIKE_URL", "") or Settings.osrm_bike_url).rstrip("/"),
         osrm_foot_url=(env("OSRM_FOOT_URL", "") or Settings.osrm_foot_url).rstrip("/"),
         max_places=int(env("MAX_PLACES", "") or 12),
+        devices=env("NOWCAST_DEVICES", "").strip().lower() in ("on", "1", "true", "yes"),
+        max_devices=int(env("MAX_DEVICES", "") or 500),
         radar=env("RADAR", "on").strip().lower() not in ("off", "0", "false", "no"),
         weatherapi_key=env("WEATHERAPI_KEY", "").strip(),
         openweathermap_key=env("OPENWEATHERMAP_KEY", "").strip(),
