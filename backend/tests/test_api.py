@@ -166,3 +166,17 @@ def test_radar_off_or_down_means_no_tiles(make_service, web):
     with TestClient(create_app(make_service(), poll=False)) as down:
         assert down.get("/api/radar").json() == {"tiles": ""}
     assert web.count("api.rainviewer.com") == 1
+
+
+SUB = {"endpoint": "https://push.example/abc", "keys": {"p256dh": "B" * 87, "auth": "A" * 22}}
+
+
+def test_push_subscriptions_come_and_go(api, svc):
+    key = api.get("/api/push/key").json()["key"]
+    assert len(key) == 87 and api.get("/api/push/key").json()["key"] == key  # made once, kept
+    assert api.post("/api/push", json=SUB).status_code == 204
+    assert api.post("/api/push", json=SUB | {"endpoint": "http://plain"}).status_code == 422
+    assert [s["endpoint"] for s in svc.store.push_subscriptions()] == [SUB["endpoint"]]
+    assert svc.push.wanted
+    assert api.post("/api/push/off", json={"endpoint": SUB["endpoint"]}).status_code == 204
+    assert not svc.push.wanted

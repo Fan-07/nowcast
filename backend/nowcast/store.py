@@ -47,6 +47,9 @@ CREATE TABLE IF NOT EXISTS alerts (
     open INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
     label TEXT NOT NULL, headline TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS push (
+    endpoint TEXT PRIMARY KEY, keys TEXT NOT NULL, created_at INTEGER NOT NULL
+);
 """
 OLD_TABLES = ["plan_alerts", "plan_window_state", "plan_stops", "events", "assessments",
               "analyses", "series", "spots", "settings", "cities"]  # fmt: skip
@@ -299,6 +302,20 @@ class Store:
         self._run("DELETE FROM trips WHERE id = ?", (trip_id,))
 
     # --- watches: "tell me about <kind> at this place between these times" ------------------
+
+    # --- phones that get alerts by push ------------------------------------------------------
+
+    def add_push(self, endpoint: str, keys: dict, now: int) -> None:
+        self._run(
+            "INSERT OR REPLACE INTO push (endpoint, keys, created_at) VALUES (?, ?, ?)",
+            (endpoint, json.dumps(keys), now),
+        )
+
+    def remove_push(self, endpoint: str) -> None:
+        self._run("DELETE FROM push WHERE endpoint = ?", (endpoint,))
+
+    def push_subscriptions(self) -> list[dict]:
+        return self._rows("SELECT * FROM push ORDER BY created_at")
 
     def watches(self) -> list[dict]:
         return self._rows("SELECT * FROM watches ORDER BY start, id")

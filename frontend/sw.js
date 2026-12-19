@@ -7,6 +7,19 @@ const SHELL = "nowcast-shell";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
+// An alert sent by the server while the app is closed. Same tag as the page uses, so it shows once.
+self.addEventListener("push", (event) => {
+  const alert = event.data?.json() ?? {};
+  event.waitUntil(self.registration.showNotification(alert.title ?? "Nowcast", {
+    body: alert.body, tag: alert.tag, requireInteraction: Boolean(alert.urgent), icon: "icons/icon-192.png", badge: "icons/icon-192.png",
+  }));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: "window" }).then((open) => (open[0] ? open[0].focus() : self.clients.openWindow("./"))));
+});
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;

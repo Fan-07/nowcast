@@ -40,6 +40,7 @@ from .providers.base import TIMEOUT, SourceError
 from .providers.google import GoogleMaps
 from .providers.open_maps import OpenMaps
 from .providers.open_meteo import fetch_air, fetch_days
+from .push import Push
 from .routing.plan import Plans
 from .schema import FinalAssessment, Series, Spot
 from .slm.facts import build_facts, chance_range
@@ -92,6 +93,10 @@ class NowcastService:
         self.watcher = Watcher(
             store, cfg, self.live, self.now, store.series, lambda pid: pid in self._waiting
         )
+        self.push = Push(store, settings.db_path.parent, settings.contact)
+        self.watcher.on_raise = self._push_alert
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._sending: set[asyncio.Task] = set()
         self.last_refresh: int | None = None
         self.last_error: str | None = None
         self._lock = asyncio.Lock()
@@ -112,6 +117,7 @@ class NowcastService:
     # --- lifecycle ---------------------------------------------------------------------------
 
     async def start(self, poll: bool = True) -> None:
+        self._loop = asyncio.get_running_loop()
         self._tasks.append(asyncio.create_task(self.pipeline.run()))
         if poll:
             self._tasks.append(asyncio.create_task(self._poll()))
@@ -128,13 +134,25 @@ class NowcastService:
 
     async def _poll(self) -> None:
         while True:
-            if self.live.watched:
+            if self.live.watched or self.push.wanted:  # a phone with push needs no open page
                 try:
                     await self.poll_once()
                 except Exception as e:
                     self.last_error = str(e)[:200]
                     log.exception("refresh failed; trying again later")
             await asyncio.sleep(POLL_CHECK_SECONDS)
+
+    def _push_alert(self, alert: dict) -> None:
+        """Sends in the background; alerts can be raised from request threads too."""
+        if not self._loop or not self.push.wanted:
+            return
+
+        def go() -> None:
+            task = self._loop.create_task(self.push.send(alert, self.now()))
+            self._sending.add(task)
+            task.add_done_callback(self._sending.discard)
+
+        self._loop.call_soon_threadsafe(go)
 
     async def poll_once(self) -> bool:
         """Refresh everything if it is due. True when a refresh was made."""

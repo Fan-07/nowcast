@@ -9,7 +9,7 @@ import { icon } from "./icons.js";
 import { createLocator, trouble } from "./locate.js";
 import { createMap } from "./map/index.js";
 import { stretches } from "./nav.js";
-import { announce, enableNotifications } from "./notifications.js";
+import { announce, enableNotifications, enablePush } from "./notifications.js";
 import { alertsView } from "./views/alerts.js";
 import { driveView } from "./views/drive.js";
 import { findView } from "./views/find.js";
@@ -412,6 +412,7 @@ async function start() {
     else if (reason === "insecure" && secureAddress()) say(trouble(reason, secureAddress()), HELP_MS);
   });
   api.live(poll);
+  enablePush(); // already allowed: make sure the server still knows this device
   setInterval(poll, POLL_MS);
   setInterval(refresh, POLL_MS / 2); // keeps "in 35 min" honest
 }

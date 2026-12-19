@@ -106,6 +106,20 @@ class WatchIn(BaseModel):
         return v
 
 
+class PushKeys(BaseModel):
+    p256dh: Annotated[str, StringConstraints(min_length=10, max_length=200)]
+    auth: Annotated[str, StringConstraints(min_length=10, max_length=100)]
+
+
+class PushIn(BaseModel):
+    endpoint: Annotated[str, StringConstraints(pattern=r"^https://", max_length=1000)]
+    keys: PushKeys
+
+
+class PushOff(BaseModel):
+    endpoint: Annotated[str, StringConstraints(max_length=1000)]
+
+
 def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -165,6 +179,18 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
             "key": settings.google_browser_key if google else "",
             "https_port": settings.https_port,
         }
+
+    @app.get("/api/push/key")
+    def push_key() -> dict:
+        return {"key": service.push.key}
+
+    @app.post("/api/push", status_code=204)
+    def push_on(body: PushIn) -> None:
+        service.store.add_push(body.endpoint, body.keys.model_dump(), service.now())
+
+    @app.post("/api/push/off", status_code=204)
+    def push_off(body: PushOff) -> None:
+        service.store.remove_push(body.endpoint)
 
     @app.get("/api/radar")
     async def live_radar() -> dict:
