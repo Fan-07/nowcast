@@ -389,7 +389,8 @@ async function loadMap(config) {
   addEventListener("resize", () => map.resize());
   const radar = () => api.radar().then((frame) => map.radar(frame)).catch(() => {}); // the map is fine without it
   radar();
-  setInterval(radar, RADAR_MS);
+  setInterval(() => !document.hidden && radar(), RADAR_MS); // nothing to draw on a hidden page
+  document.addEventListener("visibilitychange", () => !document.hidden && radar());
 }
 
 async function start() {
@@ -413,8 +414,9 @@ async function start() {
   });
   api.live(poll);
   enablePush(); // already allowed: make sure the server still knows this device
-  setInterval(poll, POLL_MS);
-  setInterval(refresh, POLL_MS / 2); // keeps "in 35 min" honest
+  setInterval(() => !document.hidden && poll(), POLL_MS); // a hidden page saves the battery
+  setInterval(() => !document.hidden && refresh(), POLL_MS / 2); // keeps "in 35 min" honest
+  document.addEventListener("visibilitychange", () => !document.hidden && poll());
 }
 
 // Lets the phone install the app and open it with no signal. Browsers only allow it over https.

@@ -9,7 +9,8 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODELS = "ecmwf_ifs025,gfs_seamless,icon_seamless"
-DEFAULT_SLMS = "qwen3:4b,llama3.2:3b,phi4-mini,gemma3:4b"
+# One small model: fits a 4 GB laptop GPU or plain RAM. Optional; nothing waits for it.
+DEFAULT_SLMS = "qwen3:1.7b"
 
 
 @dataclass
@@ -27,6 +28,8 @@ class Settings:
     osrm_bike_url: str = "https://routing.openstreetmap.de/routed-bike"
     osrm_foot_url: str = "https://routing.openstreetmap.de/routed-foot"
     max_places: int = 12
+    devices: bool = False  # hosted: each phone or computer gets its own places and alerts
+    max_devices: int = 500
     radar: bool = True  # live rain radar on the map (RainViewer, no key)
     weatherapi_key: str = ""
     openweathermap_key: str = ""
@@ -41,8 +44,9 @@ class Settings:
     cert_file: str = ""  # empty: a self-signed certificate is made in data/ when openssl exists
     key_file: str = ""
     tunnel: bool = False  # a public https address through Cloudflare, for the phone away from home
-    passcode: str = ""
-    contact: str = "https://fan-07.github.io"  # given to push services with each alert  # asked once of anyone coming through the tunnel; made up when empty
+    passcode: str = ""  # asked once of anyone coming through the tunnel; made up when empty
+    contact: str = "https://fan-07.github.io"  # given to push services with each alert
+    vapid_key: str = ""  # the push signing key; empty: made once and kept in data/vapid.pem
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
 
@@ -77,6 +81,8 @@ def load_settings() -> Settings:
         osrm_bike_url=(env("OSRM_BIKE_URL", "") or Settings.osrm_bike_url).rstrip("/"),
         osrm_foot_url=(env("OSRM_FOOT_URL", "") or Settings.osrm_foot_url).rstrip("/"),
         max_places=int(env("MAX_PLACES", "") or 12),
+        devices=env("NOWCAST_DEVICES", "").strip().lower() in ("on", "1", "true", "yes"),
+        max_devices=int(env("MAX_DEVICES", "") or 500),
         radar=env("RADAR", "on").strip().lower() not in ("off", "0", "false", "no"),
         weatherapi_key=env("WEATHERAPI_KEY", "").strip(),
         openweathermap_key=env("OPENWEATHERMAP_KEY", "").strip(),
@@ -86,13 +92,14 @@ def load_settings() -> Settings:
         ollama_models=parse_models(env("OLLAMA_MODELS", DEFAULT_SLMS)),
         ollama_timeout_seconds=float(env("OLLAMA_TIMEOUT_SECONDS", "") or 90),
         host=env("NOWCAST_HOST", "").strip() or "0.0.0.0",
-        port=int(env("NOWCAST_PORT", "") or 8000),
+        port=int(env("NOWCAST_PORT", "") or env("PORT", "") or 8000),  # PORT: Render, Fly
         https_port=int(env("NOWCAST_HTTPS_PORT", "") or 8443),
         cert_file=env("NOWCAST_CERT", "").strip(),
         key_file=env("NOWCAST_KEY", "").strip(),
         tunnel=env("NOWCAST_TUNNEL", "").strip().lower() in ("on", "1", "true", "yes"),
         passcode=env("NOWCAST_PASSCODE", "").strip(),
         contact=env("NOWCAST_CONTACT", "").strip() or Settings.contact,
+        vapid_key=env("NOWCAST_VAPID_KEY", "").strip(),
     )
 
 

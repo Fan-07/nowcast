@@ -93,7 +93,7 @@ class NowcastService:
         self.watcher = Watcher(
             store, cfg, self.live, self.now, store.series, lambda pid: pid in self._waiting
         )
-        self.push = Push(store, settings.db_path.parent, settings.contact)
+        self.push = Push(store, settings.db_path.parent, settings.contact, settings.vapid_key)
         self.watcher.on_raise = self._push_alert
         self._loop: asyncio.AbstractEventLoop | None = None
         self._sending: set[asyncio.Task] = set()
@@ -219,6 +219,7 @@ class NowcastService:
     # --- the refresh cycle -------------------------------------------------------------------
 
     async def refresh(self, only: list[int] | None = None) -> None:
+        await self.pipeline.probe()  # before the analysis, which hands the models their jobs
         async with self._lock:
             now = self.now()
             places = [p for p in self.store.places() if only is None or p["id"] in only]
@@ -232,7 +233,6 @@ class NowcastService:
             self.store.prune(now)
             if only is None:
                 self.last_refresh, self.last_error = now, None
-        await self.pipeline.probe()
         self.watcher.check_places()
 
     def _analyse(self, place: dict, series: list[Series], now: int) -> None:
@@ -247,7 +247,7 @@ class NowcastService:
             place["id"],
             FinalAssessment(**analysis.rules.model_dump(), method="rules", computed_at=now),
         )
-        if self.pipeline.enabled:
+        if self.pipeline.ready:
             self._waiting.add(place["id"])
             self.pipeline.submit(
                 Job(

@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import secrets
 import shutil
 import socket
@@ -23,6 +24,12 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from . import tunnel
 from .config import ROOT, load_engine_config, load_settings
+from .devices import COOKIE as DEVICE_COOKIE
+from .devices import VALID as VALID_DEVICE
+from .devices import Current, Devices
+from .devices import TooMany as TooManyDevices
+from .devices import current as current_device
+from .devices import new_id as new_device_id
 from .errors import NoRoute, NotFound, PlaceLimit
 from .providers.base import SourceError
 from .providers.google import GoogleMaps
@@ -43,6 +50,10 @@ Days = Annotated[str, Field(pattern=r"^[0-6]{1,7}$")]
 Role = Literal["", "home", "work"]
 Mode = Literal["drive", "bicycle", "walk"]
 SESSION = r"^[A-Za-z0-9_-]{0,64}$"
+# Nobody's own: the weather at a point, search, roads, radar. Hosted, the shared hub answers.
+SHARED = ("/api/config", "/api/radar", "/api/search", "/api/reverse", "/api/forecast",
+          "/api/days", "/api/here/rough", "/api/route", "/api/rain/")  # fmt: skip
+WRITES = ("POST", "PUT", "PATCH", "DELETE")
 
 
 class Point(BaseModel):
@@ -111,8 +122,16 @@ class PushKeys(BaseModel):
     auth: Annotated[str, StringConstraints(min_length=10, max_length=100)]
 
 
+# The push services browsers use. The server posts to the address a page gives it, so it only
+# accepts these: anything else would let a page make the server call wherever it likes.
+PUSH_HOSTS = re.compile(
+    r"^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com"
+    r"|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)/"
+)
+
+
 class PushIn(BaseModel):
-    endpoint: Annotated[str, StringConstraints(pattern=r"^https://", max_length=1000)]
+    endpoint: Annotated[str, StringConstraints(pattern=PUSH_HOSTS.pattern, max_length=1000)]
     keys: PushKeys
 
 
@@ -120,15 +139,51 @@ class PushOff(BaseModel):
     endpoint: Annotated[str, StringConstraints(max_length=1000)]
 
 
-def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
+def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
+    """One service at home; one per device when hosted (see devices.py)."""
+    devices = target if isinstance(target, Devices) else Devices.only(target)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        await service.start(poll=poll)
+        await devices.start(poll=poll)
         yield
-        await service.stop()
+        await devices.stop()
 
     app = FastAPI(title="Nowcast", lifespan=lifespan)
-    settings = service.settings
+    settings = devices.base
+    service = Current()  # the calling device's own service, inside a request
+
+    @app.middleware("http")
+    async def device(request: Request, call_next):
+        """Hosted: shared lookups go to the hub; a device is made the first time it saves
+        something. Until then it reads the hub's empty state, so no visit leaves a file."""
+        path = request.url.path
+        if not path.startswith("/api/"):
+            return await call_next(request)
+        mine = request.cookies.get(DEVICE_COOKIE, "")
+        mine = mine if VALID_DEVICE.match(mine) else ""
+        fresh = False
+        if devices.single or path.startswith(SHARED):
+            target = devices.hub
+        elif found := devices.known(mine):
+            target = found
+        elif request.method in WRITES:
+            fresh, mine = True, mine or new_device_id()
+            try:
+                target = await devices.get(mine)
+            except TooManyDevices:
+                return JSONResponse({"detail": "Nowcast is full right now. Try again later."}, 503)
+        else:
+            target = devices.hub
+        current_device.set(target)
+        response = await call_next(request)
+        if fresh:
+            secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
+            response.set_cookie(
+                DEVICE_COOKIE, mine, max_age=400 * 86400, httponly=True, samesite="lax",
+                secure=secure,
+            )  # fmt: skip
+        return response
 
     @app.exception_handler(NotFound)
     async def not_found(_: Request, e: NotFound):
@@ -153,6 +208,8 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
     def status() -> dict:
         return {
             "last_refresh": service.last_refresh,
+            "last_fetch": max((s["at"] or 0 for s in service.aggregator.status.values()), default=0)
+            or None,
             "last_error": service.last_error,
             "poll_minutes": settings.poll_minutes,
             "map": "google" if settings.google_key else "open",
@@ -232,8 +289,12 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
 
     @app.get("/api/here/rough")
     async def rough_here(request: Request):
-        """Where the internet connection is, for when the browser cannot find the device."""
-        return await locate_ip(service.client, request.client.host if request.client else None)
+        """Where the internet connection is, for when the browser cannot find the device.
+        Behind a host's proxy (Render) the connection is the proxy's, so its note of the
+        original address comes first. A made-up note only misplaces the one who sent it."""
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        ip = forwarded or (request.client.host if request.client else None)
+        return await locate_ip(service.client, ip)
 
     @app.put("/api/here")
     async def here(body: Point):
@@ -314,14 +375,17 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
 
     @app.post("/api/refresh")
     async def refresh() -> dict:
-        """Fetches every source now and returns once the engine has run."""
-        await service.refresh()
+        """Fetches every source now and returns once the engine has run. At most once a
+        minute: the free sources have daily limits, and the answer would not change."""
+        if not service.last_refresh or service.now() - service.last_refresh >= 60:
+            await service.refresh()
         return {"last_refresh": service.last_refresh}
 
     @app.get("/api/live")
     async def live(request: Request):
         """Server-Sent Events: a message whenever something the page shows has changed."""
-        queue = service.live.subscribe()
+        updates = service.live  # this device's, held on to for the life of the stream
+        queue = updates.subscribe()
 
         async def stream():
             try:
@@ -332,7 +396,7 @@ def create_app(service: NowcastService, poll: bool = True) -> FastAPI:
                     except TimeoutError:
                         yield ": keep-alive\n\n"
             finally:
-                service.live.unsubscribe(queue)
+                updates.unsubscribe(queue)
 
         return StreamingResponse(
             stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
@@ -469,7 +533,10 @@ def run() -> None:
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
     settings = load_settings()
-    service = NowcastService(settings, Store(settings.db_path), load_engine_config())
+    if settings.devices:
+        service = Devices.hosted(settings, load_engine_config())  # its own shared client
+    else:
+        service = NowcastService(settings, Store(settings.db_path), load_engine_config())
     tls = certificate(settings)
     here, *network = addresses(settings, bool(tls))
     print(f"Nowcast running at {here}")

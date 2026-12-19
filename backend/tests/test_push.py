@@ -48,3 +48,17 @@ def test_raising_an_alert_tells_the_push_hook(svc):
     svc.watcher.on_raise = seen.append
     svc.watcher.test()
     assert seen[0]["subject"] == "test" and seen[0]["label"] == "Test alert"
+
+
+def test_a_key_from_the_environment_survives_a_wiped_disk(tmp_path):
+    import base64
+
+    from py_vapid import Vapid02
+
+    made = Vapid02()
+    made.generate_keys()
+    number = made.private_key.private_numbers().private_value.to_bytes(32, "big")
+    given = base64.urlsafe_b64encode(number).rstrip(b"=").decode()
+    a = push.Push(None, tmp_path / "one", key=given)
+    b = push.Push(None, tmp_path / "two", key=given)
+    assert a.key == b.key and not (tmp_path / "one" / "vapid.pem").exists()

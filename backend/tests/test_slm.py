@@ -186,6 +186,7 @@ async def test_pipeline_runs_urgent_first_and_skips_stale():
         done.append((job.spot_id, final.method))
 
     pipe = ModelPipeline(settings, on_result, lambda job: job.spot_id not in stale)
+    pipe.status["installed"] = ["m:latest"]
     for spot_id, urgent in ((1, False), (2, True), (3, False)):
         pipe.submit(Job(spot_id, NOW, {}, RULES, (0, 100), urgent))
     with respx.mock:
@@ -195,6 +196,24 @@ async def test_pipeline_runs_urgent_first_and_skips_stale():
         worker.cancel()
     assert done == [(2, "ensemble"), (1, "ensemble")]
     assert pipe.status["last_round"]["models"][0]["ok"]
+
+
+@respx.mock
+async def test_no_jobs_while_ollama_is_missing_or_lacks_the_model():
+    pipe = ModelPipeline(Settings(ollama_models=[OllamaModel("m")], ollama_url=URL), None, None)
+    tags = respx.get(f"{URL}/api/tags").mock(side_effect=httpx.ConnectError("refused"))
+    await pipe.probe(now=0)
+    pipe.submit(Job(1, NOW, {}, RULES, (0, 100)))
+    assert pipe.enabled and not pipe.ready and pipe.queue.empty()
+    tags.mock(return_value=httpx.Response(200, json={"models": [{"name": "other:latest"}]}))
+    await pipe.probe(now=30)  # not yet: once a minute
+    assert tags.call_count == 1
+    await pipe.probe(now=61)
+    assert not pipe.ready
+    tags.mock(return_value=httpx.Response(200, json={"models": [{"name": "m:latest"}]}))
+    await pipe.probe(now=122)
+    pipe.submit(Job(1, NOW, {}, RULES, (0, 100)))
+    assert pipe.ready and pipe.queue.qsize() == 1
 
 
 def test_pipeline_disabled_without_models():

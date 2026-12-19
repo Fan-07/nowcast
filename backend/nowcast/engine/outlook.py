@@ -117,6 +117,11 @@ def _whole(v: float | None) -> int | None:
     return None if v is None else round(v)
 
 
+def _tenth(v: float | None) -> float | None:
+    """A median of two readings can come out as 6.300000000000001."""
+    return None if v is None else round(v, 1)
+
+
 def outlook_at(
     series: list[Series], t: int, cfg: dict, assessment: FinalAssessment | None = None
 ) -> Outlook | None:
@@ -137,12 +142,12 @@ def outlook_at(
     return Outlook(
         at=t,
         condition=_wet_condition(during, cfg, assessment) or _sky(moment),
-        temperature=_middle(moment, "temperature_2m"),
+        temperature=_tenth(_middle(moment, "temperature_2m")),
         rain=round(mean(r.precipitation or 0 for r in during), 1),
         chance=round(mean(chances)) if chances else None,
         cloud=_whole(_middle(moment, "cloud_cover")),
         is_day=day is None or day >= 0.5,
-        feels_like=_middle(moment, "apparent_temperature"),
+        feels_like=_tenth(_middle(moment, "apparent_temperature")),
         humidity=_whole(_middle(moment, "relative_humidity_2m")),
         pressure=_whole(_middle(moment, "pressure_msl") or _middle(moment, "surface_pressure")),
         uv=_whole(_middle(moment, "uv_index")),
@@ -170,7 +175,7 @@ def outlooks(
     if out:  # the hour in progress: use what it is doing right now
         live = [s.current for s in series if s.current]
         if (t := _middle(live, "temperature_2m")) is not None:
-            out[0].temperature = t
+            out[0].temperature = _tenth(t)
     return out
 
 
