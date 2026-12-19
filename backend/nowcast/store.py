@@ -263,10 +263,15 @@ class Store:
         return event
 
     def prune(self, now: int) -> None:
-        self._run(
-            "DELETE FROM events WHERE status != 'active' AND updated_at < ?",
-            (now - EVENT_HISTORY_SECONDS,),
-        )
+        with self.lock, self.db:
+            self.db.execute(
+                "DELETE FROM events WHERE status != 'active' AND updated_at < ?",
+                (now - EVENT_HISTORY_SECONDS,),
+            )
+            # Past alerts are never shown again; without this the table only grows.
+            self.db.execute(
+                "DELETE FROM alerts WHERE expires_at < ?", (now - EVENT_HISTORY_SECONDS,)
+            )
 
     # --- recurring trips. days: digits, 0 = Monday ------------------------------------------
 
