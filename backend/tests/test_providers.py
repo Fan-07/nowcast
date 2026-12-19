@@ -263,7 +263,46 @@ async def test_open_meteo_rests_after_its_daily_limit():
             await source.fetch(client, [spot()], NOW)
         with pytest.raises(Exception, match="resting"):
             await source.fetch(client, [spot()], NOW + 600)
-    assert route.call_count == 1
+    assert route.call_count == 2  # the two requests of the first try; none while resting
+
+
+@respx.mock
+async def test_open_meteo_asks_each_model_only_what_is_compared_and_details_once():
+    def answer(request):
+        q = request.url.params
+        if "models" in q:
+            assert q["hourly"].split(",") == open_meteo.CORE and "minutely_15" not in q
+            place = om_place(minutely=False)  # as the real one: only what was asked
+            place["hourly"] = {
+                k: v
+                for k, v in place["hourly"].items()
+                if not k.startswith(tuple(open_meteo.DETAIL))
+            }
+            return httpx.Response(200, json=place)
+        assert q["hourly"].split(",") == open_meteo.DETAIL and "minutely_15" in q
+        times = [T0 - 3600, T0, T0 + 3600]
+        return httpx.Response(200, json={"hourly": {"time": times, "uv_index": [1, 2, 3]}})
+
+    respx.get(open_meteo.URL).mock(side_effect=answer)
+    async with httpx.AsyncClient() as client:
+        out = await open_meteo.OpenMeteo(MODELS).fetch(client, [spot()], NOW)
+    first, *others = out
+    assert any(r.uv_index is not None for r in first.hourly)
+    assert all(r.uv_index is None for s in others for r in s.hourly)
+    assert len(out) == len(MODELS)
+
+
+@respx.mock
+async def test_open_meteo_still_answers_when_the_details_fail():
+    def answer(request):
+        if "models" in request.url.params:
+            return httpx.Response(200, json=om_place())
+        return httpx.Response(500, json={})
+
+    respx.get(open_meteo.URL).mock(side_effect=answer)
+    async with httpx.AsyncClient() as client:
+        out = await open_meteo.OpenMeteo(MODELS).fetch(client, [spot()], NOW)
+    assert len(out) == len(MODELS) and all(s.hourly for s in out)
 
 
 # --- rough position from the connection ------------------------------------------------------

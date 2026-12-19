@@ -1,4 +1,13 @@
-"""Open-Meteo, keyless. One request covers every spot and every configured model."""
+"""Open-Meteo, keyless. Two requests cover every spot: what the engine compares, from every
+configured model, and the finer details for the page, from Open-Meteo's own best blend.
+
+The free plan allows 10,000 calls a day, and a request costs about one call per ten variables per
+model per spot. Asking each model only for what the models are compared on, and the details only
+once, halves the cost, which doubles how many places the server can keep up to date.
+"""
+
+import asyncio
+import logging
 
 import httpx
 
@@ -15,26 +24,32 @@ DAILY = {
     "code": "weather_code",
     "cloud": "cloud_cover_mean",
 }
-HOURLY = [
+log = logging.getLogger(__name__)
+
+# What the engine reads from every model: rain, wind, storms, pressure, temperature and sky.
+CORE = [
     "temperature_2m",
     "precipitation",
     "precipitation_probability",
-    "rain",
     "showers",
     "surface_pressure",
-    "pressure_msl",
-    "wind_speed_10m",
     "wind_gusts_10m",
     "cape",
     "weather_code",
-    "visibility",
     "cloud_cover",
+]
+# Only shown on the page, so asked once (best blend) and added to the first model's hours.
+DETAIL = [
+    "pressure_msl",
+    "wind_speed_10m",
+    "visibility",
     "relative_humidity_2m",
     "apparent_temperature",
     "uv_index",
     "wind_direction_10m",
     "is_day",
 ]
+HOURLY = CORE + DETAIL
 # Open-Meteo has no pressure or probability at 15-minute resolution.
 MINUTELY = [
     "temperature_2m",
@@ -78,16 +93,47 @@ def _rows(block: dict | None, fields: list[str], model: str, single: bool) -> li
     return out
 
 
-def parse(payload: dict | list, spots: list[Spot], models: list[str], now: int) -> list[Series]:
-    places = payload if isinstance(payload, list) else [payload]
+def _places(payload: dict | list | None) -> list[dict]:
+    return payload if isinstance(payload, list) else [payload] if payload else []
+
+
+def _fill(rows: list[Reading], extra: list[Reading]) -> list[Reading]:
+    """The rows with the gaps filled from `extra` at the same times."""
+    by_time = {r.valid_at: r for r in extra}
+    out = []
+    for r in rows:
+        if (more := by_time.get(r.valid_at)) is None:
+            out.append(r)
+            continue
+        found = more.model_dump(exclude_none=True, exclude={"valid_at"})
+        out.append(r.model_copy(update={k: v for k, v in found.items() if getattr(r, k) is None}))
+    return out
+
+
+def parse(
+    payload: dict | list,
+    spots: list[Spot],
+    models: list[str],
+    now: int,
+    detail: dict | list | None = None,
+) -> list[Series]:
+    """One series per model and spot. `detail` (the best-blend answer) adds the page-only fields
+    and the 15-minute steps to the first model that has data."""
+    places, extras = _places(payload), _places(detail)
     single = len(models) == 1
     out = []
-    for spot, place in zip(spots, places):
+    for i, (spot, place) in enumerate(zip(spots, places)):
+        extra = extras[i] if i < len(extras) else {}
+        first = True
         for model in models:
             hourly = _rows(place.get("hourly"), HOURLY, model, single)
             if not hourly:
                 continue
             minutely = _rows(place.get("minutely_15"), MINUTELY, model, single)
+            if first and extra:
+                hourly = _fill(hourly, _rows(extra.get("hourly"), DETAIL, model, True))
+                minutely = minutely or _rows(extra.get("minutely_15"), MINUTELY, model, True)
+            first = False
             out.append(
                 Series(
                     key=f"open_meteo:{model}",
@@ -120,24 +166,39 @@ class OpenMeteo:
             return []
         if now < self.resting_until:
             raise SourceError("over its request limit; resting")
-        params = {
+        where = {
             "latitude": ",".join(f"{s.latitude:.4f}" for s in spots),
             "longitude": ",".join(f"{s.longitude:.4f}" for s in spots),
-            "hourly": ",".join(HOURLY),
-            "minutely_15": ",".join(MINUTELY),
-            "models": ",".join(self.models),
             "timeformat": "unixtime",
             "timezone": "GMT",
             "past_hours": 3,
             "forecast_hours": 56,  # two days past the 4 h window, for the daily pressure rhythm
+        }
+        compared = where | {"hourly": ",".join(CORE), "models": ",".join(self.models)}
+        details = where | {
+            "hourly": ",".join(DETAIL),
+            "minutely_15": ",".join(MINUTELY),
             "past_minutely_15": 4,
             "forecast_minutely_15": 24,
         }
+        main, more = await asyncio.gather(
+            self._get(client, compared, now),
+            self._get(client, details, now),
+            return_exceptions=True,
+        )
+        if isinstance(main, BaseException):
+            raise main
+        if isinstance(more, BaseException):
+            log.info("open_meteo details missing this time: %s", more)  # the page shows less
+            more = None
+        return parse(main, spots, self.models, now, more)
+
+    async def _get(self, client: httpx.AsyncClient, params: dict, now: int):
         r = await client.get(URL, params=params)
         if r.status_code == 429:
             self.resting_until = now + self.REST_SECONDS
         r.raise_for_status()
-        return parse(r.json(), spots, self.models, now)
+        return r.json()
 
 
 async def lookup_timezone(client: httpx.AsyncClient, lat: float, lon: float) -> str:

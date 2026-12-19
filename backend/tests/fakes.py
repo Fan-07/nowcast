@@ -192,8 +192,12 @@ class FakeWeb:
             return httpx.Response(200, json={"timezone": "Europe/Paris"})
         if "open_meteo" in self.fail:
             return httpx.Response(500, json={"reason": "down"})
-        models = q["models"].split(",")
         times = [BASE + (h - 3) * HOUR for h in range(36)]
+        if "models" not in q:  # the best-blend details
+            detail = {"time": times, "is_day": [1] * 36, "relative_humidity_2m": [60] * 36}
+            places = [{"hourly": detail} for _ in q["latitude"].split(",")]
+            return httpx.Response(200, json=places if len(places) > 1 else places[0])
+        models = q["models"].split(",")
         places = []
         for _ in q["latitude"].split(","):
             hourly: dict = {"time": times}
