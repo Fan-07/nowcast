@@ -49,6 +49,10 @@ Days = Annotated[str, Field(pattern=r"^[0-6]{1,7}$")]
 Role = Literal["", "home", "work"]
 Mode = Literal["drive", "bicycle", "walk"]
 SESSION = r"^[A-Za-z0-9_-]{0,64}$"
+# Nobody's own: the weather at a point, search, roads, radar. Hosted, the shared hub answers.
+SHARED = ("/api/config", "/api/radar", "/api/search", "/api/reverse", "/api/forecast",
+          "/api/days", "/api/here/rough", "/api/route", "/api/rain/")  # fmt: skip
+WRITES = ("POST", "PUT", "PATCH", "DELETE")
 
 
 class Point(BaseModel):
@@ -142,16 +146,27 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
 
     @app.middleware("http")
     async def device(request: Request, call_next):
-        if not request.url.path.startswith("/api/"):
+        """Hosted: shared lookups go to the hub; a device is made the first time it saves
+        something. Until then it reads the hub's empty state, so no visit leaves a file."""
+        path = request.url.path
+        if not path.startswith("/api/"):
             return await call_next(request)
         mine = request.cookies.get(DEVICE_COOKIE, "")
-        fresh = not devices.single and not VALID_DEVICE.match(mine)
-        if fresh:
-            mine = new_device_id()
-        try:
-            current_device.set(await devices.get(mine))
-        except TooManyDevices:
-            return JSONResponse({"detail": "Nowcast is full right now. Try again later."}, 503)
+        mine = mine if VALID_DEVICE.match(mine) else ""
+        fresh = False
+        if devices.single or path.startswith(SHARED):
+            target = devices.hub
+        elif found := devices.known(mine):
+            target = found
+        elif request.method in WRITES:
+            fresh, mine = True, mine or new_device_id()
+            try:
+                target = await devices.get(mine)
+            except TooManyDevices:
+                return JSONResponse({"detail": "Nowcast is full right now. Try again later."}, 503)
+        else:
+            target = devices.hub
+        current_device.set(target)
         response = await call_next(request)
         if fresh:
             secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
@@ -352,7 +367,8 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
     @app.get("/api/live")
     async def live(request: Request):
         """Server-Sent Events: a message whenever something the page shows has changed."""
-        queue = service.live.subscribe()
+        updates = service.live  # this device's, held on to for the life of the stream
+        queue = updates.subscribe()
 
         async def stream():
             try:
@@ -363,7 +379,7 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
                     except TimeoutError:
                         yield ": keep-alive\n\n"
             finally:
-                service.live.unsubscribe(queue)
+                updates.unsubscribe(queue)
 
         return StreamingResponse(
             stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
@@ -501,7 +517,7 @@ def run() -> None:
     )
     settings = load_settings()
     if settings.devices:
-        service = Devices.hosted(settings, load_engine_config())
+        service = Devices.hosted(settings, load_engine_config())  # its own shared client
     else:
         service = NowcastService(settings, Store(settings.db_path), load_engine_config())
     tls = certificate(settings)
