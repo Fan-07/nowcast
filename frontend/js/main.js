@@ -323,7 +323,11 @@ const locator = createLocator({
 /** Where you are becomes the "here" place: named after its area, with its own nowcast. */
 function saveHere(position) {
   saved = position;
-  saving = api.here(position.lat, position.lon).then(async (place) => { await reload(); return place; }, (e) => { saved = null; say(e.message); return null; });
+  saving = api.here(position.lat, position.lon).then(async (place) => {
+    await reload();
+    if (state.chosen.rough && place?.id) choose({ id: place.id }); // the real spot replaces the first-visit guess
+    return place;
+  }, (e) => { saved = null; say(e.message); return null; });
   return saving;
 }
 const secureAddress = () => (config.https_port && !window.isSecureContext ? `https://${location.hostname}:${config.https_port}${location.pathname}` : null);
@@ -342,6 +346,16 @@ async function findMe() {
   say(`${trouble(reason, secureAddress())}${base ? ` Showing ${nameOf(base)} until then.` : ""}`, HELP_MS);
 }
 const locateButton = () => iconButton("locate", "Your location", findMe, { "data-locate": "", "data-state": locator.state, "data-focus": "locate" });
+/** A first visit with nothing saved: show the weather around the connection's town right away,
+ * without saving anything or asking for location. A real fix or a chosen place replaces it. */
+async function preview() {
+  const rough = await api.roughHere().catch(() => null);
+  if (!rough || state.server.places.length || state.chosen.place || state.position) return;
+  const named = await api.reverse(rough).catch(() => null);
+  const name = named?.area || named?.name || rough.name || "Around you";
+  if (state.server.places.length || state.chosen.place || state.position) return;
+  choose({ place: { name, lat: rough.lat, lon: rough.lon }, rough: true });
+}
 /** Without a fix: home, else where you last were, else the first saved place. */
 const fallbackPlace = () => { const { places } = state.server; return places.find((p) => p.role === "home") ?? places.find((p) => p.role === "here") ?? places[0]; };
 /** Where things start from: the device, else the fallback. */
@@ -407,6 +421,7 @@ async function start() {
     if (last.name !== "map") trail.push(last);
   }
   open();
+  if (!state.server.places.length) preview();
   locator.resume().then(({ reason } = {}) => {
     // a saved "here" is only a guess until this visit finds you again
     if (reason && reason !== "insecure" && state.server.places.some((p) => p.role === "here")) say(`${trouble(reason, secureAddress())} Showing your last known location until then.`, HELP_MS);

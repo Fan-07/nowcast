@@ -346,3 +346,66 @@ async def test_rough_position_fails_when_nobody_knows():
     async with httpx.AsyncClient() as client:
         with pytest.raises(SourceError):
             await ip_location.locate_ip(client, "10.0.0.5")
+
+
+@respx.mock
+async def test_rough_position_falls_back_to_the_time_zone():
+    from nowcast.providers import ip_location
+
+    respx.get("https://ipwho.is/").mock(return_value=httpx.Response(403, text="no"))
+    respx.get("https://ipapi.co/json/").mock(return_value=httpx.Response(429, json={}))
+    async with httpx.AsyncClient() as client:
+        found = await ip_location.locate_ip(client, "10.0.0.5", "Asia/Katmandu")
+    assert found["name"] == "Katmandu"
+    assert abs(found["lat"] - 27.7) < 0.1 and abs(found["lon"] - 85.3) < 0.1
+    assert found["accuracy"] == ip_location.ZONE_METRES
+    assert ip_location.locate_zone("Not/AZone") is None
+
+
+@respx.mock
+async def test_search_uses_town_names_when_photon_turns_us_away():
+    from nowcast.providers.open_maps import GEOCODE, OpenMaps
+
+    respx.get("https://photon.test/api").mock(return_value=httpx.Response(403, text="no"))
+    respx.get(GEOCODE).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "name": "Pokhara",
+                        "latitude": 28.2,
+                        "longitude": 83.98,
+                        "admin1": "Gandaki",
+                        "country": "Nepal",
+                    },
+                ]
+            },
+        )
+    )
+    async with httpx.AsyncClient() as client:
+        found = await OpenMaps("https://photon.test", "https://osrm.test", client).search(
+            "pokhara", None, ""
+        )
+    assert found == [{"name": "Pokhara", "detail": "Gandaki, Nepal", "lat": 28.2, "lon": 83.98}]
+
+
+@respx.mock
+async def test_naming_a_spot_uses_nominatim_when_photon_turns_us_away():
+    from nowcast.providers.open_maps import NOMINATIM, OpenMaps
+
+    respx.get("https://photon.test/reverse").mock(return_value=httpx.Response(403, text="no"))
+    respx.get(NOMINATIM).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "name": "Thamel",
+                "address": {"suburb": "Thamel", "city": "Kathmandu", "country": "Nepal"},
+            },
+        )
+    )
+    async with httpx.AsyncClient() as client:
+        found = await OpenMaps("https://photon.test", "https://osrm.test", client).reverse(
+            27.7, 85.3
+        )
+    assert found == {"name": "Thamel", "detail": "Kathmandu, Nepal", "area": "Kathmandu"}
