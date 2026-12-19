@@ -44,8 +44,9 @@ class Settings:
     cert_file: str = ""  # empty: a self-signed certificate is made in data/ when openssl exists
     key_file: str = ""
     tunnel: bool = False  # a public https address through Cloudflare, for the phone away from home
-    passcode: str = ""
-    contact: str = "https://fan-07.github.io"  # given to push services with each alert  # asked once of anyone coming through the tunnel; made up when empty
+    passcode: str = ""  # asked once of anyone coming through the tunnel; made up when empty
+    contact: str = "https://fan-07.github.io"  # given to push services with each alert
+    vapid_key: str = ""  # the push signing key; empty: made once and kept in data/vapid.pem
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
 
@@ -91,13 +92,14 @@ def load_settings() -> Settings:
         ollama_models=parse_models(env("OLLAMA_MODELS", DEFAULT_SLMS)),
         ollama_timeout_seconds=float(env("OLLAMA_TIMEOUT_SECONDS", "") or 90),
         host=env("NOWCAST_HOST", "").strip() or "0.0.0.0",
-        port=int(env("NOWCAST_PORT", "") or 8000),
+        port=int(env("NOWCAST_PORT", "") or env("PORT", "") or 8000),  # PORT: Render, Fly
         https_port=int(env("NOWCAST_HTTPS_PORT", "") or 8443),
         cert_file=env("NOWCAST_CERT", "").strip(),
         key_file=env("NOWCAST_KEY", "").strip(),
         tunnel=env("NOWCAST_TUNNEL", "").strip().lower() in ("on", "1", "true", "yes"),
         passcode=env("NOWCAST_PASSCODE", "").strip(),
         contact=env("NOWCAST_CONTACT", "").strip() or Settings.contact,
+        vapid_key=env("NOWCAST_VAPID_KEY", "").strip(),
     )
 
 

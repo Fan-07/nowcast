@@ -93,7 +93,7 @@ class NowcastService:
         self.watcher = Watcher(
             store, cfg, self.live, self.now, store.series, lambda pid: pid in self._waiting
         )
-        self.push = Push(store, settings.db_path.parent, settings.contact)
+        self.push = Push(store, settings.db_path.parent, settings.contact, settings.vapid_key)
         self.watcher.on_raise = self._push_alert
         self._loop: asyncio.AbstractEventLoop | None = None
         self._sending: set[asyncio.Task] = set()

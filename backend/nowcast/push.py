@@ -76,13 +76,17 @@ def message(alert: dict, now: int) -> dict:
 
 
 class Push:
-    def __init__(self, store, folder: Path, contact: str = CONTACT):
-        self.store, self.contact = store, contact
+    def __init__(self, store, folder: Path, contact: str = CONTACT, key: str = ""):
+        self.store, self.contact, self.given = store, contact, key
         self.file = Path(folder) / "vapid.pem"
         self._vapid: Vapid02 | None = None
 
     @property
     def vapid(self) -> Vapid02:
+        if self._vapid is None and self.given:
+            # From the environment, for hosts whose disk is wiped on restart: a new key would
+            # silently stop every phone's alerts. The raw private key, base64url (vapid --gen).
+            self._vapid = Vapid02.from_raw(self.given.encode())
         if self._vapid is None:
             if not self.file.exists():
                 self.file.parent.mkdir(parents=True, exist_ok=True)
