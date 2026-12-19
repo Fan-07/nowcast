@@ -47,9 +47,9 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
-            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            // No R8: it renamed a class the Chrome helper looks up by name and the app crashed on
+            // open. The helper is small, so the APK stays a few MB anyway.
+            minifyEnabled false
             signingConfig keystore ? signingConfigs.release : signingConfigs.debug
         }
     }
