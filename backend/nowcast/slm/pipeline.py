@@ -1,7 +1,9 @@
-"""A queue of model jobs, one spot at a time, with every model asked in parallel per job.
+"""A queue of model jobs, one spot at a time, the models asked one after another.
 
-Jobs for spots where a ShiftDetected event just fired go to the front. A job whose analysis has
-been replaced by a newer one is skipped when its turn comes.
+Optional: the rules engine already decides everything the page shows. The models only get jobs
+while Ollama answers and has at least one of them, so a computer or server without them never
+waits on them. Jobs for spots where a ShiftDetected event just fired go to the front. A job
+whose analysis has been replaced by a newer one is skipped when its turn comes.
 """
 
 import asyncio
@@ -14,10 +16,11 @@ import httpx
 
 from ..config import Settings
 from ..schema import Assessment, FinalAssessment
-from .client import ask_all, installed
+from .client import ask_all, installed, is_installed
 from .ensemble import synthesize
 
 log = logging.getLogger(__name__)
+PROBE_SECONDS = 60  # how often to look again whether Ollama is there
 
 
 @dataclass
@@ -45,19 +48,36 @@ class ModelPipeline:
         self.queue: asyncio.PriorityQueue = asyncio.PriorityQueue()
         self.order = itertools.count()
         self.status: dict = {"enabled": self.enabled, "last_round": None, "installed": None}
+        self._probed_at = float("-inf")
 
     @property
     def enabled(self) -> bool:
+        """Some models are configured. Whether they can answer is `ready`."""
         return bool(self.settings.ollama_models)
 
+    @property
+    def models(self) -> list:
+        """The configured models Ollama has. Asking for one it lacks would only fail slowly."""
+        have = self.status["installed"] or []
+        return [m for m in self.settings.ollama_models if is_installed(m.name, have)]
+
+    @property
+    def ready(self) -> bool:
+        return bool(self.models)
+
     def submit(self, job: Job) -> None:
-        if self.enabled:
+        if self.ready:
             self.queue.put_nowait((0 if job.urgent else 1, next(self.order), job))
 
-    async def probe(self) -> None:
-        """Records which models Ollama has, so the page can show each as online or offline."""
+    async def probe(self, now: float | None = None) -> None:
+        """Records which models Ollama has. At most once a minute; a refused connection to a
+        computer without Ollama costs nothing."""
         if not self.enabled:
             return
+        now = asyncio.get_running_loop().time() if now is None else now
+        if now - self._probed_at < PROBE_SECONDS:
+            return
+        self._probed_at = now
         client = self.client or httpx.AsyncClient()
         try:
             self.status["installed"] = await installed(client, self.settings.ollama_url)
@@ -71,7 +91,7 @@ class ModelPipeline:
             runs = await ask_all(
                 client,
                 self.settings.ollama_url,
-                self.settings.ollama_models,
+                self.models,
                 job.facts,
                 self.settings.ollama_timeout_seconds,
             )

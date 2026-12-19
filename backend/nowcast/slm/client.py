@@ -1,4 +1,4 @@
-"""Asks every configured Ollama model at once for a strict JSON assessment."""
+"""Asks the configured Ollama models, one after another, for a strict JSON assessment."""
 
 import asyncio
 import json
@@ -41,6 +41,7 @@ over the ones given. Reply with JSON only, matching the schema:
 - source_discrepancy_note: one sentence on why the sources agree or disagree.
 - actionable_summary: one or two short plain-English sentences telling a person what to do."""
 
+KEEP_ALIVE = "1m"
 THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
 
@@ -70,7 +71,8 @@ async def ask_one(
         "format": SCHEMA,
         "stream": False,
         "think": False,
-        "keep_alive": "15m",
+        # Free the memory soon after a round; the next round is a poll interval away.
+        "keep_alive": KEEP_ALIVE,
         "options": {"temperature": 0},
     }
 
@@ -119,4 +121,6 @@ def is_installed(name: str, available: list[str]) -> bool:
 async def ask_all(
     client: httpx.AsyncClient, url: str, models: list[OllamaModel], facts: dict, timeout: float
 ) -> list[ModelRun]:
-    return list(await asyncio.gather(*(ask_one(client, url, m, facts, timeout) for m in models)))
+    """In turn, not at once: a laptop GPU holds one small model, and loading several side by
+    side only swaps them in and out of memory and times them all out."""
+    return [await ask_one(client, url, m, facts, timeout) for m in models]

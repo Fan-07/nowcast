@@ -9,7 +9,8 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODELS = "ecmwf_ifs025,gfs_seamless,icon_seamless"
-DEFAULT_SLMS = "qwen3:4b,llama3.2:3b,phi4-mini,gemma3:4b"
+# One small model: fits a 4 GB laptop GPU or plain RAM. Optional; nothing waits for it.
+DEFAULT_SLMS = "qwen3:1.7b"
 
 
 @dataclass
