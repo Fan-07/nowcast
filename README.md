@@ -8,9 +8,19 @@
 
 Weather apps tell you it'll rain at 5 PM. Maps tell you the drive takes 40 minutes. Neither tells you whether you'll get wet on the way. Nowcast does: it chops your route into points, works out when you'll reach each one, and reads the forecast for that point at that time. The road gets coloured by the weather you'll meet, and you can leave later or switch between car, bike and walking to stay dry.
 
-It runs on your own computer and your phone opens it like an app. No accounts, no keys, no ads. Only coordinates and searches leave the machine, to fetch forecasts, maps and routes.
+No accounts, no keys, no ads. Only coordinates and searches leave the server, to fetch forecasts, maps and routes.
 
-## Run it
+## Get the app
+
+| on | how |
+|---|---|
+| **Android** | download `nowcast-vX.apk` from [Releases](https://github.com/Fan-07/nowcast/releases/latest), open it, allow **Install unknown apps** for your browser once, then **Install**. Android 7 or newer, with Chrome (or another Chromium browser) on the phone |
+| **iPhone** | open the Nowcast site in Safari, **Share → Add to Home Screen**. Apple doesn't allow installing apps from GitHub |
+| **Windows, Mac, Linux** | the installer for your system from [Releases](https://github.com/Fan-07/nowcast/releases/latest) |
+
+The apps open the hosted Nowcast, so they update by themselves whenever the site does. A new download is only needed when a release says so. Allow location and turn on alerts from the bell, and alerts reach you with the phone locked and the app closed.
+
+## Run your own
 
 You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/) (`pip install uv` works).
 
@@ -18,11 +28,11 @@ You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/) (`pip install
 uv run nowcast   # then open http://localhost:8000
 ```
 
-It prints the address for your phone too. Don't double-click `index.html`, it needs the server.
+It prints the address for your phone too. Don't double-click `index.html`, it needs the server. To put it online for everyone, `render.yaml` sets it up on Render's free plan (each phone gets its own places, no sign-up).
 
 On Windows, if `uv` isn't recognised after `pip install uv`, use `python -m uv run nowcast` instead.
 
-## On your phone
+## Phone on your own server
 
 | step | what to do |
 |---|---|
@@ -46,7 +56,7 @@ Away from home: set `NOWCAST_TUNNEL=on` in `.env` (needs `cloudflared`). It prin
 
 Every 10 minutes it pulls three separate weather models for each place and measures how fast pressure, rain, rain chance, gusts and storm energy are changing. A sudden change, like pressure falling 2 hPa in 2 hours on top of its usual daily dip, gets flagged as a shift coming. It also scores how much the models agree. An hour counts as rainy when at least half of them say so, or when any one says heavy rain. Every threshold lives in `config/engine.toml`.
 
-Optionally, a few small AI models run locally through Ollama and give a second opinion. They can only make it more careful, never less.
+Optionally, a small AI model running on your computer through Ollama gives a second opinion. It can only make Nowcast more careful, never less. Without it nothing is missing: the rules above decide every forecast and alert.
 
 | source | used for |
 |---|---|
@@ -55,13 +65,26 @@ Optionally, a few small AI models run locally through Ollama and give a second o
 | RainViewer | live radar on the map |
 | OSRM, Photon, OpenFreeMap, OpenStreetMap | routes, search and the map, no key |
 | Google, WeatherAPI, OpenWeatherMap | optional, with a key in `.env` (see `.env.example`) |
-| Ollama | optional local second opinion |
+| Ollama | optional local second opinion (`qwen3:1.7b`, fits a 4 GB GPU) |
 
 | good at | not yet |
 |---|---|
 | the next few hours along a route | street-level detail (the models are 10–25 km squares) |
-| catching sudden changes early | alerts with the app closed (it has to be open, a background tab is fine) |
-| working with no keys at all | working when the computer is off |
+| catching sudden changes early | live traffic (only with a Google key) |
+| working with no keys at all | radar into the future (it shows the last two hours) |
+
+## How heavy it is
+
+Measured on the current version, with three saved places.
+
+| | phone app | server |
+|---|---|---|
+| download / install | 0.8 MB APK | about 130 MB with its Python packages |
+| memory | about 5 MB of page memory, about 22 MB with the map open (inside Chrome) | about 100 MB |
+| processor | nothing while the app is closed; a hidden app stops asking for updates | about 0.1% when idle, 0.07 s of work per refresh, every 10 minutes |
+| storage | about 2 MB of cached app files, plus map tiles your browser keeps | about 1 MB of saved data |
+| mobile data | about 550 KB the first time, then about 2 KB a minute while it's open, plus map tiles as you move | Open-Meteo's free daily limit covers about 15 places at a 10-minute refresh; past that MET Norway keeps every place updated on its own |
+| battery | no background work; alerts arrive by push | |
 
 ## Dev
 
