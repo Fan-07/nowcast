@@ -6,7 +6,7 @@ plugins {
 }
 
 // The hosted Nowcast the app opens. Build for another server with -PnowcastUrl=https://...
-def site = new URI((project.findProperty("nowcastUrl") ?: "https://nowcast.onrender.com").toString())
+def site = new URI((project.findProperty("nowcastUrl") ?: "https://nowcast-f4ho.onrender.com").toString())
 def host = site.host
 // The release key (PKCS12). Without it the APK is signed with a throwaway debug key, which
 // installs fine but cannot update an install signed with the real key.

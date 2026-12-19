@@ -89,7 +89,7 @@ jobs:
         working-directory: android
         env:
           NOWCAST_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          SITE: ${{ vars.NOWCAST_URL || 'https://nowcast.onrender.com' }}
+          SITE: ${{ vars.NOWCAST_URL || 'https://nowcast-f4ho.onrender.com' }}
           VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
         run: |
           gradle --no-daemon assembleRelease -PnowcastUrl="$SITE" \
