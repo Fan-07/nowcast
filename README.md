@@ -1,113 +1,75 @@
-Nowcast
-"Yesterday, maybe I was wet, But today, we're sworn enemies with moisture." 
+<p align="center"><img src="frontend/icons/icon-192.png" width="96" alt=""></p>
 
-An Advanced Rain Avoidance System (ARAS).Hyper-local weather for the next few hours, checked
-along your route at the time you'll actually be there.
+<h1 align="center">Nowcast</h1>
 
-Our Team
+<p align="center">weather for the next few hours, checked along your route at the time you'll actually be there.<br>so you know if you're getting wet on the way, not just "rain at 5".</p>
 
-Team 17, built for a pre-hackathon.
+<p align="center"><img src="docs/img/weather.jpg" width="300" alt="The weather for Amsterdam: 9° and partly cloudy, with a dot-matrix chart of rain chance by hour"> <img src="docs/img/route.jpg" width="300" alt="Directions from Haarlem to Amsterdam, with car, cycle and walk times and the weather on the way"></p>
 
-| Member | Role | Work |
-|---|---|---|
-| Nirbhaya Shiwakoti | Leader | user impact and lead tester |
-| Sugyan Dhakal | Researcher | prompting assistance and UI/UX pioneer  | 
-| Tanushree Oli | Pitcher and presenter | study, background and pitching research |
-| Prabhav Kuikel | Coder | coded, debugged, and pushed the main project through |
+Weather apps tell you it'll rain at 5 PM. Maps tell you the drive takes 40 minutes. Neither tells you whether you'll get wet on the way. Nowcast does: it chops your route into points, works out when you'll reach each one, and reads the forecast for that point at that time. The road gets coloured by the weather you'll meet, and you can leave later or switch between car, bike and walking to stay dry.
 
-but everybody did have fun tho
+It runs on your own computer and your phone opens it like an app. No accounts, no keys, no ads. Only coordinates and searches leave the machine, to fetch forecasts, maps and routes.
 
-What it does
+## Run it
 
-Weather apps tell you it will rain at 5 PM. Maps tell you the drive takes 40 minutes. Neither tells
-you whether you'll get wet on the way. Nowcast does: it splits your route into points, works out when
-you'll reach each one, and reads the forecast for that point at that time. The road is coloured by
-the weather you'll meet. You can then leave later, or switch between car, bike and walking, to stay
-dry. It doesn't reroute around rain on its own; it shows you the options and you choose.
+You need Python 3.12 or newer and [uv](https://docs.astral.sh/uv/) (`pip install uv` works).
 
-How to use it
-
-- **Your weather:** open the app and allow location. You get now, the next 24 hours and ten days.
-- **Movement plan:** tap **Map Mode**, search a place, tap **Directions**, then pick **Car**, **Cycle**
-  or **Walk**. Drag along the dots to try other leaving times, then tap **Start**. Each stop shows
-  when you'll get there and the weather then. **X** removes a stop, and **End Movement Plan** ends it.
-- **Drag to route:** on the map, drag from one saved place onto another to get the route between them.
-- **Saved trips and alerts:** save a route you take often and you're warned up to 4 hours before you
-  leave if the weather turns. **Alert me** on a place watches it during hours you pick.
-
-How it works
-
-Every 10 minutes while the app is open, Nowcast pulls three independent weather models for each place.
-For each source it measures how fast pressure, rain, rain chance, gusts and storm energy (CAPE) are
-changing. Sudden changes, such as pressure falling 2 hPa in 2 hours, are flagged as a coming shift.
-It also scores how much the sources agree. An hour counts as rainy when at least half the sources say
-so, or when any one says heavy rain. All thresholds are in `config/engine.toml`.
-
-Optionally, four small AI models run locally through Ollama and give a second opinion on each saved
-place. They can only raise caution, never lower it below the rule-based result. Ollama wasn't
-installed on our demo machine, so the demo ran on the rules and weather models alone.
-
-Everything runs on your own computer: the server, the database, the engine and the AI. Only
-coordinates and searches go out, to fetch forecasts, maps and routes.
-
-Sources
-
-| Source | Type | Used for |
-|---|---|---|
-| ECMWF IFS 0.25° (via Open-Meteo) | Weather model | Forecast, about 25 km grid |
-| NOAA GFS (via Open-Meteo) | Weather model | Forecast, independent second view |
-| DWD ICON (via Open-Meteo) | Weather model | Forecast, third view to break ties |
-| Open-Meteo Air Quality API | API | US AQI |
-| Qwen3 4B, Llama 3.2 3B, Phi-4-mini, Gemma 3 4B (via Ollama) | Local AI, optional | Second opinion on risk |
-| Google Weather, Maps, Places, Geocoding, Routes | API, optional (key) | Extra forecast, rain imagery, map, search, traffic |
-| WeatherAPI.com, OpenWeatherMap | API, optional (key) | Extra forecasts |
-| MET Norway Locationforecast (api.met.no) | API | Forecast without a key; takes over when Open-Meteo is over its daily limit |
-| timezonefinder | Library | Each place's timezone, looked up offline |
-| ipwho.is, ipapi.co | API | Rough location from your internet connection when the browser can't find you |
-| OSRM demo server, FOSSGIS OSRM | API | Car, bike and walking routes without a key |
-| Photon (Komoot) | API | Search and place names without a key |
-| MapLibre GL, OpenFreeMap, OpenStreetMap | Library and map data | The map without a key |
-| Claude Opus 5.5 in Claude Code | AI, development only | Wrote the code and tests |
-| Google Gemini (free) | AI, development only | Turned our ideas into clear prompts for Claude |
-
-Limits
-
-- The forecast grid is roughly 10 to 25 km, so it isn't street-level.
-- Alerts need the app open (a background tab is fine).
-- Traffic and rain imagery need a Google key, which we didn't use.
-- Phones need the https address to share location.
-
-Run
-
-NOTE: don't just double-click `index.html`. Run the commands below.
-
-You need Python 3.12 or newer. Install uv:
-```sh
-pip install uv
-```
-
-Then run the app:
 ```sh
 uv run nowcast   # then open http://localhost:8000
-uv run pytest    # tests
 ```
 
-**Windows: `'uv' is not recognized as an internal or external command`**
+It prints the address for your phone too. Don't double-click `index.html`, it needs the server.
 
-`pip install uv` worked, but pip put `uv.exe` in a folder Windows doesn't search
-(for example `C:\Users\<you>\AppData\Roaming\Python\Python3xx\Scripts`). Run it through
-Python instead, which always works:
+On Windows, if `uv` isn't recognised after `pip install uv`, use `python -m uv run nowcast` instead.
+
+## On your phone
+
+| step | what to do |
+|---|---|
+| 1 | phone on the same Wi-Fi as the computer, open the `https://…:8443` address Nowcast printed |
+| 2 | the first time, the browser warns about the certificate: **Advanced → Proceed** |
+| 3 | allow location, and turn on notifications from **Alerts** |
+| 4 | add it to the home screen: Chrome **⋮ → Add to Home screen**, Safari **Share → Add to Home Screen** |
+
+Away from home: set `NOWCAST_TUNNEL=on` in `.env` (needs `cloudflared`). It prints a link with a passcode in it. Open that once on the phone and you're in. The link changes every time Nowcast starts.
+
+## What's in it
+
+| screen | what happens there |
+|---|---|
+| **Weather** | now, the next 24 hours as dots, and ten days. tap a place to switch |
+| **Map Mode** | live rain radar, search, saved places. drag one place onto another for the route between them |
+| **Directions** | car, cycle, walk side by side. drag along the dots to try other leaving times, **Start** to follow it stop by stop |
+| **Alerts** | saved trips warn you up to 4 hours before you leave. **Alert me** on a place watches it during hours you pick |
+
+## How it decides
+
+Every 10 minutes it pulls three separate weather models for each place and measures how fast pressure, rain, rain chance, gusts and storm energy are changing. A sudden change, like pressure falling 2 hPa in 2 hours on top of its usual daily dip, gets flagged as a shift coming. It also scores how much the models agree. An hour counts as rainy when at least half of them say so, or when any one says heavy rain. Every threshold lives in `config/engine.toml`.
+
+Optionally, a few small AI models run locally through Ollama and give a second opinion. They can only make it more careful, never less.
+
+| source | used for |
+|---|---|
+| ECMWF, GFS, ICON (via Open-Meteo) | the forecast, three views to compare |
+| MET Norway | backup forecast when Open-Meteo is over its daily limit |
+| RainViewer | live radar on the map |
+| OSRM, Photon, OpenFreeMap, OpenStreetMap | routes, search and the map, no key |
+| Google, WeatherAPI, OpenWeatherMap | optional, with a key in `.env` (see `.env.example`) |
+| Ollama | optional local second opinion |
+
+| good at | not yet |
+|---|---|
+| the next few hours along a route | street-level detail (the models are 10–25 km squares) |
+| catching sudden changes early | alerts with the app closed (it has to be open, a background tab is fine) |
+| working with no keys at all | working when the computer is off |
+
+## Dev
+
 ```sh
-python -m uv run nowcast    # then open http://localhost:8000
-python -m uv run pytest     # tests
+uv run pytest                   # backend and page tests
+cd frontend && npm test         # page logic only
 ```
 
-To make plain `uv` work from then on, do one of these, then open a new terminal:
-- Install uv with its own installer, which adds itself to PATH (in PowerShell):
-  `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-- Or add the Scripts folder above to PATH: Start → "Edit environment variables for your
-  account" → **Path** → **New** → paste the folder → OK.
+`docs/CONTEXT.md` has how it's put together and why, `docs/PLAN.md` what's next.
 
-Note that `pip uv` is not a command; it's `pip install uv`, then `python -m uv ...`.
-
-No `.env` file or keys are needed. Optional keys and settings are in `.env.example`.
+Made by Prabhav Kuikel, Nirbhaya Shiwakoti, Sugyan Dhakal and Tanushree Oli.
