@@ -195,3 +195,8 @@ def test_the_android_app_is_vouched_for(api):
     assert link["target"]["package_name"] == "io.github.fan07.nowcast"
     (print_,) = link["target"]["sha256_cert_fingerprints"]
     assert len(print_.split(":")) == 32
+
+
+def test_big_answers_are_compressed_for_phones(api):
+    page = api.get("/js/main.js", headers={"Accept-Encoding": "gzip"})
+    assert page.headers["content-encoding"] == "gzip"

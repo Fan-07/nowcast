@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as UrlPart
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -152,6 +153,9 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
         await devices.stop()
 
     app = FastAPI(title="Nowcast", lifespan=lifespan)
+    # Phones on mobile data: the state the page polls shrinks about 6x, the page's own files too.
+    # Live updates (text/event-stream) are left alone so they still arrive at once.
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
     settings = devices.base
     service = Current()  # the calling device's own service, inside a request
 
