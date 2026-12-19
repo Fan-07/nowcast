@@ -1,0 +1,70 @@
+// Nowcast for Android: a Trusted Web Activity. The app opens the hosted Nowcast in Chrome's engine
+// with no browser bar, so web push (alerts on a locked phone), location and the offline shell all
+// work exactly as on the website, and every website update reaches the app with no reinstall.
+plugins {
+    id "com.android.application"
+}
+
+// The hosted Nowcast the app opens. Build for another server with -PnowcastUrl=https://...
+def site = new URI((project.findProperty("nowcastUrl") ?: "https://nowcast.onrender.com").toString())
+def host = site.host
+// The release key (PKCS12). Without it the APK is signed with a throwaway debug key, which
+// installs fine but cannot update an install signed with the real key.
+def keystore = System.getenv("NOWCAST_KEYSTORE")
+
+android {
+    namespace "io.github.fan07.nowcast"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "io.github.fan07.nowcast"
+        minSdk 23
+        targetSdk 36
+        versionCode((project.findProperty("versionCode") ?: "1").toString().toInteger())
+        versionName((project.findProperty("versionName") ?: "0.1.0").toString())
+
+        resValue "string", "launchUrl", "https://${host}/"
+        resValue "string", "hostName", host
+        resValue "string", "providerAuthority", "io.github.fan07.nowcast.fileprovider"
+        // Tells Chrome this app and the site belong together; the site answers the same at
+        // /.well-known/assetlinks.json. Quotes are escaped for Android's string resources.
+        resValue "string", "assetStatements",
+            "[{\\\"relation\\\": [\\\"delegate_permission/common.handle_all_urls\\\"], " +
+            "\\\"target\\\": {\\\"namespace\\\": \\\"web\\\", \\\"site\\\": \\\"https://${host}\\\"}}]"
+    }
+
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile file(keystore)
+                storeType "pkcs12"
+                storePassword System.getenv("NOWCAST_KEYSTORE_PASSWORD")
+                keyAlias "nowcast"
+                keyPassword System.getenv("NOWCAST_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            signingConfig keystore ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0"
+    implementation "com.google.androidbrowserhelper:locationdelegation:1.1.2"
+}
