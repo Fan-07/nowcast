@@ -1,6 +1,12 @@
 """Place search (Photon) and roads (OSRM) from OpenStreetMap data. Needs no key.
 
-The main OSRM demo server only knows cars, so bikes and walking use the FOSSGIS servers."""
+The main OSRM demo server only knows cars, so bikes and walking use the FOSSGIS servers.
+Free services can turn away a hosting company's addresses, so search falls back to Open-Meteo's
+place names and naming a spot falls back to Nominatim (at most one request a second, its rule).
+"""
+
+import asyncio
+import time
 
 import httpx
 
@@ -15,6 +21,45 @@ def _describe(p: dict) -> tuple[str, str]:
              p.get("county"), p.get("state"), p.get("country")]  # fmt: skip
     parts = list(dict.fromkeys(x for x in parts if x))
     return (parts[0] if parts else "", ", ".join(parts[1:4]))
+
+
+GEOCODE = "https://geocoding-api.open-meteo.com/v1/search"
+NOMINATIM = "https://nominatim.openstreetmap.org/reverse"
+_nominatim_gate: asyncio.Lock | None = None
+_nominatim_last = 0.0
+
+
+async def _search_names(client: httpx.AsyncClient, q: str) -> list[dict]:
+    """Towns and cities by name: no streets, but it answers hosting companies too."""
+    body = await get_json(client, GEOCODE, {"name": q, "count": 6, "language": "en"})
+    out = []
+    for r in body.get("results") or []:
+        parts = [r.get("admin2"), r.get("admin1"), r.get("country")]
+        detail = ", ".join(dict.fromkeys(x for x in parts if x and x != r.get("name")))
+        out.append(
+            {"name": r["name"], "detail": detail, "lat": r["latitude"], "lon": r["longitude"]}
+        )
+    return out
+
+
+async def _name_spot(client: httpx.AsyncClient, lat: float, lon: float) -> dict | None:
+    global _nominatim_gate, _nominatim_last
+    _nominatim_gate = _nominatim_gate or asyncio.Lock()
+    async with _nominatim_gate:
+        if (wait := _nominatim_last + 1.0 - time.monotonic()) > 0:
+            await asyncio.sleep(wait)
+        try:
+            params = {"lat": lat, "lon": lon, "format": "jsonv2", "zoom": 14}
+            body = await get_json(client, NOMINATIM, params | {"accept-language": "en"})
+        finally:
+            _nominatim_last = time.monotonic()
+    a = body.get("address") or {}
+    area = a.get("city") or a.get("town") or a.get("village") or a.get("county") or a.get("state")
+    name = body.get("name") or a.get("suburb") or a.get("neighbourhood") or area
+    if not name:
+        return None
+    detail = ", ".join(dict.fromkeys(x for x in (area, a.get("state"), a.get("country")) if x))
+    return {"name": name, "detail": detail.removeprefix(f"{name}, "), "area": area or name}
 
 
 BIKE = "https://routing.openstreetmap.de/routed-bike"
@@ -32,7 +77,10 @@ class OpenMaps:
         params: dict = {"q": q, "limit": 6, "lang": "en"}
         if near:
             params |= {"lat": near[0], "lon": near[1]}
-        body = await get_json(self.client, f"{self.photon}/api", params)
+        try:
+            body = await get_json(self.client, f"{self.photon}/api", params)
+        except SourceError:
+            return await _search_names(self.client, q)
         out, seen = [], set()
         for f in body.get("features") or []:
             name, detail = _describe(f["properties"])
@@ -48,7 +96,10 @@ class OpenMaps:
 
     async def reverse(self, lat: float, lon: float) -> dict | None:
         params = {"lat": lat, "lon": lon, "lang": "en"}
-        body = await get_json(self.client, f"{self.photon}/reverse", params)
+        try:
+            body = await get_json(self.client, f"{self.photon}/reverse", params)
+        except SourceError:
+            return await _name_spot(self.client, lat, lon)
         for f in body.get("features") or []:
             name, detail = _describe(f["properties"])
             if name:

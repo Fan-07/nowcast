@@ -2,7 +2,8 @@
 
 Keyless services, tried in turn. A page opened on this computer or on the same network reaches
 us from a private address, so we look up our own public address, which is the same network.
-Accurate to the town at best.
+Accurate to the town at best. When the services turn us away (they can refuse a hosting
+company's addresses), the browser's time zone still names a city: rougher, but never empty.
 """
 
 import ipaddress
@@ -12,6 +13,7 @@ import httpx
 from .base import SourceError, get_json, num
 
 ROUGH_METRES = 5000
+ZONE_METRES = 300_000  # a time zone's main city: the right region, not the right town
 
 
 def _public(ip: str | None) -> str | None:
@@ -37,8 +39,21 @@ async def _ipapi(client: httpx.AsyncClient, ip: str | None) -> tuple:
     return num(body.get("latitude")), num(body.get("longitude"))
 
 
-async def locate_ip(client: httpx.AsyncClient, client_ip: str | None = None) -> dict:
-    """{lat, lon, accuracy} in metres. Raises SourceError when no service knows."""
+def locate_zone(zone: str | None) -> dict | None:
+    """The main city of a time zone such as Asia/Kathmandu, or None."""
+    from ..zones import ZONES
+
+    if not zone or zone not in ZONES:
+        return None
+    lat, lon = ZONES[zone]
+    city = zone.rsplit("/", 1)[-1].replace("_", " ")
+    return {"lat": lat, "lon": lon, "accuracy": ZONE_METRES, "name": city}
+
+
+async def locate_ip(
+    client: httpx.AsyncClient, client_ip: str | None = None, zone: str | None = None
+) -> dict:
+    """{lat, lon, accuracy} in metres. Raises SourceError when no service and no zone knows."""
     ip, last = _public(client_ip), None
     for source in (_ipwho, _ipapi):
         try:
@@ -48,4 +63,6 @@ async def locate_ip(client: httpx.AsyncClient, client_ip: str | None = None) -> 
             continue
         if lat is not None and lon is not None and (lat, lon) != (0, 0):
             return {"lat": lat, "lon": lon, "accuracy": ROUGH_METRES}
+    if found := locate_zone(zone):
+        return found
     raise last or SourceError("has no position for this connection")
