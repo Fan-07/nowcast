@@ -1,6 +1,24 @@
 // The only file that talks to the backend.
 let stream, onLive, saved = false;
 
+// With no signal the app still opens and keeps guiding a trip: the last good answers to these are
+// kept on the device, and handed back marked { offline: true, saved_at } when the network is gone.
+const KEPT = "nowcast-kept:", TRIP = "nowcast-trip";
+const keep = (key, data) => { try { localStorage.setItem(key, JSON.stringify({ data, saved_at: Date.now() / 1000 })); } catch { /* full: skip */ } };
+const kept = (key) => { try { const k = JSON.parse(localStorage.getItem(key)); return k && { ...k.data, offline: true, saved_at: k.saved_at }; } catch { return null; } };
+async function keptCall(path) {
+  try {
+    const data = await call(path);
+    keep(KEPT + path, data);
+    return data;
+  } catch (e) {
+    if (!e.offline) throw e;
+    return kept(KEPT + path) ?? Promise.reject(e);
+  }
+}
+/** The same trip: where it ends and how you travel, not where it starts (that moves as you go). */
+const tripKey = (stops, mode) => { const end = stops.at(-1); return `${mode}:${end.lat.toFixed(4)},${end.lon.toFixed(4)}`; };
+
 async function call(path, method = "GET", body) {
   let response;
   try {
@@ -10,7 +28,7 @@ async function call(path, method = "GET", body) {
       body: body && JSON.stringify(body),
     });
   } catch {
-    throw new Error("Can't reach Nowcast right now. Check your connection, then try again.");
+    throw Object.assign(new Error("Can't reach Nowcast right now. Check your connection, then try again."), { offline: true });
   }
   // Hosted, a device gets its own space the first time it saves something; listen there from now on.
   if (method !== "GET" && response.ok && !saved && stream) {
@@ -30,8 +48,8 @@ const query = (values) => new URLSearchParams(Object.entries(values).filter(([, 
 const stopsOf = (stops) => stops.map(({ name, lat, lon }) => ({ name, lat, lon }));
 
 export const api = {
-  config: () => call("/config"),
-  state: () => call("/state"),
+  config: () => keptCall("/config"),
+  state: () => keptCall("/state"),
   search: (q, near, session) => call(`/search?${query({ q, lat: near?.lat, lon: near?.lon, session })}`),
   resolve: (ref, session) => call(`/search/${encodeURIComponent(ref)}?${query({ session })}`),
   reverse: ({ lat, lon }) => call(`/reverse?${query({ lat, lon })}`),
@@ -44,6 +62,22 @@ export const api = {
   editPlace: (id, name, role) => call(`/places/${id}`, "PATCH", { name, role }),
   removePlace: (id) => call(`/places/${id}`, "DELETE"),
   route: (stops, around, mode = "drive") => call("/route", "POST", { stops: stopsOf(stops), around, mode }),
+  /** A route to follow: the network's when there is one, else the one saved for this trip. */
+  async tripRoute(stops, mode = "drive") {
+    try {
+      const route = await api.route(stops, undefined, mode);
+      keep(TRIP, { key: tripKey(stops, mode), route });
+      return route;
+    } catch (e) {
+      const saved = e.offline && kept(TRIP);
+      if (saved?.key === tripKey(stops, mode)) return { ...saved.route, offline: true, saved_at: saved.saved_at };
+      throw e;
+    }
+  },
+  /** Asks the app's offline helper to keep the map along this road, for when the signal goes. */
+  keepMap(points) { navigator.serviceWorker?.ready.then((w) => w.active?.postMessage({ type: "keep-map", points }), () => {}); },
+  /** The newest app on GitHub: { version, url, apk }. */
+  release: () => call("/release"),
   /** Car, bike and on foot: how long, how far and the weather, leaving now. */
   modes: (stops) => call("/route/modes", "POST", { stops: stopsOf(stops) }),
   saveTrip: (id, trip) => call(id ? `/trips/${id}` : "/trips", id ? "PUT" : "POST", { ...trip, stops: stopsOf(trip.stops) }),

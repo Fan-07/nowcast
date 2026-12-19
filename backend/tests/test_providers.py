@@ -409,3 +409,32 @@ async def test_naming_a_spot_uses_nominatim_when_photon_turns_us_away():
             27.7, 85.3
         )
     assert found == {"name": "Thamel", "detail": "Kathmandu, Nepal", "area": "Kathmandu"}
+
+
+@respx.mock
+async def test_newest_release_is_found_and_kept_for_an_hour():
+    from nowcast.providers import releases
+
+    releases._kept.clear()
+    route = respx.get("https://api.github.com/repos/me/app/releases/latest").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "tag_name": "v0.2.0",
+                "html_url": "https://github.com/me/app/releases/tag/v0.2.0",
+                "assets": [
+                    {"name": "app.dmg", "browser_download_url": "https://x/app.dmg"},
+                    {"name": "nowcast-v0.2.0.apk", "browser_download_url": "https://x/a.apk"},
+                ],
+            },
+        )
+    )
+    async with httpx.AsyncClient() as client:
+        first = await releases.latest(client, "me/app", now=1000)
+        again = await releases.latest(client, "me/app", now=1000 + 1800)
+    assert first == {
+        "version": "0.2.0",
+        "url": "https://github.com/me/app/releases/tag/v0.2.0",
+        "apk": "https://x/a.apk",
+    }
+    assert again == first and route.call_count == 1

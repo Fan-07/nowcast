@@ -52,6 +52,22 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app
+      - name: Version from the tag
+        # the app tells the site its version (?app=desktop-X), so the site can offer a newer one
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          version = os.environ["TAG"].removeprefix("v")
+          path = "app/tauri.conf.json"
+          conf = json.load(open(path))
+          conf["version"] = version
+          window = conf["app"]["windows"][0]
+          window["url"] = re.sub(r"app=desktop-[^&]*", f"app=desktop-{version}", window["url"])
+          json.dump(conf, open(path, "w"), indent=2)
+          PY
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ github.token }}

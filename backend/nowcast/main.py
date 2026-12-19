@@ -35,6 +35,7 @@ from .errors import NoRoute, NotFound, PlaceLimit
 from .providers.base import SourceError
 from .providers.google import GoogleMaps
 from .providers.ip_location import locate_ip
+from .providers.releases import latest as latest_release
 from .schema import ShiftDetected
 from .service import NowcastService
 from .store import Store
@@ -53,7 +54,7 @@ Mode = Literal["drive", "bicycle", "walk"]
 SESSION = r"^[A-Za-z0-9_-]{0,64}$"
 # Nobody's own: the weather at a point, search, roads, radar. Hosted, the shared hub answers.
 SHARED = ("/api/config", "/api/radar", "/api/search", "/api/reverse", "/api/forecast",
-          "/api/days", "/api/here/rough", "/api/route", "/api/rain/")  # fmt: skip
+          "/api/days", "/api/here/rough", "/api/route", "/api/rain/", "/api/release")  # fmt: skip
 WRITES = ("POST", "PUT", "PATCH", "DELETE")
 
 
@@ -319,6 +320,11 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
         forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
         ip = forwarded or (request.client.host if request.client else None)
         return await locate_ip(service.client, ip, tz)
+
+    @app.get("/api/release")
+    async def release():
+        """The newest app on GitHub: {version, url, apk}. The apps offer it when it is newer."""
+        return await latest_release(service.client, settings.releases)
 
     @app.put("/api/here")
     async def here(body: Point):

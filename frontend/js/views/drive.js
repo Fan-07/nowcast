@@ -8,11 +8,13 @@ import { button, iconButton } from "../components/parts.js";
 
 const REFRESH_MS = 5 * 60000;
 const ON_ROAD_METRES = 500, OFF_ROAD_METRES = 50, OFF_ROAD_FIXES = 3, ARRIVED_METRES = 30;
+const RETRY_OFFLINE_MS = 60000; // with no signal, ask for a new route at most this often
 
 export function driveView(app, params) {
   let cheering = false, cheered = false; // the arrival message: showing now, and shown already
   let held = false; // stepping through holds the map still; "Follow me" lets it go
   let stops = params.stops, mode = params.mode ?? app.state.server.plan?.mode ?? "drive", route = null, place = null, preview = true, strays = 0, loading = false, watch, timer, lock, warned = 0, failed = null;
+  let offline = null; // when the signal went: the trip goes on with the saved road and forecast
   const el = h("div");
 
   async function load(from) {
@@ -23,14 +25,20 @@ export function driveView(app, params) {
         stops = params.stops = [{ name: "Your location", ...from }, ...stopsAhead(route, place, stops)];
         if (app.state.server.plan) app.api.changePlan(stops).then(app.reload, () => {}); // what is left of the plan
       }
-      route = await app.api.route(stops, undefined, mode);
+      const found = await app.api.tripRoute(stops, mode);
+      if (found.offline && route) throw Object.assign(new Error("offline"), { offline: true }); // keep the road we're on
+      route = found;
+      route.saved_at ??= Date.now() / 1000;
+      offline = route.offline ? Date.now() : null;
+      if (!offline) app.api.keepMap(route.points); // the map along it, for when the signal goes
       failed = null;
       place = app.state.position && !preview ? locate(route, [app.state.position.lat, app.state.position.lon]) : atMetres(route, 0);
       strays = 0;
       app.revealRoad(false);
       warn();
     } catch (e) {
-      if (route) app.say(e.message); else failed = e.message;
+      if (route && e.offline) offline = Date.now(); // carry on with the road we have
+      else if (route) app.say(e.message); else failed = e.message;
     } finally {
       loading = false;
       if (route) show(); else app.refresh();
@@ -52,7 +60,7 @@ export function driveView(app, params) {
     preview = false;
     place = here;
     strays = here.offset > Math.max(OFF_ROAD_METRES, 1.5 * position.accuracy) ? strays + 1 : 0;
-    if (strays >= OFF_ROAD_FIXES) return load({ lat: position.lat, lon: position.lon });
+    if (strays >= OFF_ROAD_FIXES && !(offline && Date.now() - offline < RETRY_OFFLINE_MS)) return load({ lat: position.lat, lon: position.lon });
     if (!cheered && (route.metres.at(-1) - place.metres < ARRIVED_METRES || !nextStep(route, place))) {
       cheered = cheering = true; // only a real arrival, never one reached by stepping through
       navigator.vibrate?.([80, 60, 80]);
@@ -94,6 +102,7 @@ export function driveView(app, params) {
         h("div", { class: "drive__next", role: "status" }, icon(arrived ? "pin" : arrow(next.maneuver)),
           h("div", null, !arrived && h("p", { class: "drive__away" }, distance(next.away)), h("p", { class: "drive__instruction" }, arrived ? `You're at ${stops.at(-1).name}` : next.instruction))),
         h("div", { class: "drive__foot" },
+          offline && h("p", { class: "quiet" }, `No signal. Following the saved road, with the forecast from ${clock(route.saved_at, route.timezone)}.`),
           weather && h("p", { class: "headline-line", "data-condition": weather.condition }, icon(weather.condition), weather.clears ? `${CONDITIONS[weather.condition]} clears in ${duration(weather.seconds)}` : `${CONDITIONS[weather.condition]} in ${duration(weather.seconds)}`),
           h("div", { class: "drive__summary" },
             h("div", null, h("p", { class: "drive__arrive" }, clock(nowSeconds() + seconds, route.timezone)), h("p", { class: "quiet" }, arrived ? "Arrived" : `${duration(seconds)}, ${distance(left)}`)),
