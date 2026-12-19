@@ -1,4 +1,6 @@
 // The only file that talks to the backend.
+let stream, onLive, saved = false;
+
 async function call(path, method = "GET", body) {
   let response;
   try {
@@ -8,7 +10,12 @@ async function call(path, method = "GET", body) {
       body: body && JSON.stringify(body),
     });
   } catch {
-    throw new Error("Nowcast isn't running. Start it again, then reload.");
+    throw new Error("Can't reach Nowcast right now. Check your connection, then try again.");
+  }
+  // Hosted, a device gets its own space the first time it saves something; listen there from now on.
+  if (method !== "GET" && response.ok && !saved && stream) {
+    saved = true;
+    listen();
   }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
@@ -54,5 +61,11 @@ export const api = {
   radar: () => call("/radar"),
   rainTile: (z, x, y, at) => `/api/rain/${z}/${x}/${y}?${query({ at })}`,
   /** Runs onChange the moment the server has something new. Reconnects by itself. */
-  live: (onChange) => { new EventSource("/api/live").onmessage = onChange; },
+  live: (onChange) => { onLive = onChange; listen(); },
 };
+
+function listen() {
+  stream?.close();
+  stream = new EventSource("/api/live");
+  stream.onmessage = onLive;
+}
