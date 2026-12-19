@@ -219,6 +219,7 @@ class NowcastService:
     # --- the refresh cycle -------------------------------------------------------------------
 
     async def refresh(self, only: list[int] | None = None) -> None:
+        await self.pipeline.probe()  # before the analysis, which hands the models their jobs
         async with self._lock:
             now = self.now()
             places = [p for p in self.store.places() if only is None or p["id"] in only]
@@ -232,7 +233,6 @@ class NowcastService:
             self.store.prune(now)
             if only is None:
                 self.last_refresh, self.last_error = now, None
-        await self.pipeline.probe()
         self.watcher.check_places()
 
     def _analyse(self, place: dict, series: list[Series], now: int) -> None:
@@ -247,7 +247,7 @@ class NowcastService:
             place["id"],
             FinalAssessment(**analysis.rules.model_dump(), method="rules", computed_at=now),
         )
-        if self.pipeline.enabled:
+        if self.pipeline.ready:
             self._waiting.add(place["id"])
             self.pipeline.submit(
                 Job(
