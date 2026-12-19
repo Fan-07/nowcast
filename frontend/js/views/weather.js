@@ -34,7 +34,9 @@ export function weatherView(app) {
   const trips = h("section", { class: "card card--half" });
   const readings = h("div", { class: "tiles" });
   const cards = h("div", { class: "cards rise" }, news, hourly.el, daily.el, rain, trips, readings);
-  const el = h("div", { class: "weather-page" }, bar, h("div", { class: "hero" }, sky, name, mapPill, range), cards);
+  // A quiet moving backdrop for the sky right now: rain falls, snow drifts, the sun glows.
+  const ambience = h("div", { class: "ambience", "aria-hidden": "true" });
+  const el = h("div", { class: "weather-page" }, ambience, bar, h("div", { class: "hero" }, sky, name, mapPill, range), cards);
 
   const save = () => app.act(async () => {
     const saved = await app.api.addPlace(app.state.chosen.place);
@@ -98,6 +100,7 @@ export function weatherView(app) {
       const p = app.current(), hour = p?.hours[0];
       drawBar(p);
       cards.hidden = range.hidden = !hour;
+      ambience.dataset.sky = hour ? `${hour.condition}${hour.is_day ? "" : "-night"}` : "";
       if (!hour) {
         return app.fill(sky, p ? "Getting the weather…" : h("div", { class: "actions" },
           h("button", { class: "pill", type: "button", onclick: app.locate }, "Use my location"),

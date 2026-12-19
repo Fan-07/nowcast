@@ -1,0 +1,45 @@
+/* The weather page's backdrop: one layer that moves only by transform and opacity, so the phone's
+   compositor does the work and the page itself never repaints. Faint on purpose: it sets a mood,
+   it never competes with the numbers. Off for anyone who asks for less motion. */
+.weather-page > :not(.ambience) { position: relative; z-index: 1; }
+.ambience { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 1.2s var(--ease-calm); }
+.ambience[data-sky]:not([data-sky=""]) { opacity: 1; }
+.ambience::before, .ambience::after { content: ""; position: absolute; inset: -50% 0 0; will-change: transform, opacity; }
+
+/* Rain: short thin streaks falling at a slight slant. Lines every 37px, cut into dashes by a mask
+   that repeats every 53px; moving the layer 53px loops without a seam. */
+.ambience:is([data-sky^="rain"], [data-sky^="heavy_rain"], [data-sky^="storm"])::before {
+  inset: -60px -10%;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--weather-rain) 35%, transparent) 0 1px, transparent 1px 37px);
+  mask: repeating-linear-gradient(180deg, transparent 0 35px, currentcolor 35px 53px);
+  opacity: 0.5;
+  animation: ambience-fall 0.8s linear infinite;
+}
+.ambience[data-sky^="heavy_rain"]::before { opacity: 0.75; animation-duration: 0.5s; }
+
+/* Storm: rain, plus a rare soft flash. */
+.ambience[data-sky^="storm"]::after { inset: 0; background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--weather-storm) 18%, transparent), transparent 70%); opacity: 0; animation: ambience-flash 9s ease-out infinite; }
+
+/* Snow: soft dots drifting down slowly. */
+.ambience[data-sky^="snow"]::before {
+  inset: -46px;
+  background: radial-gradient(circle at 25% 30%, color-mix(in srgb, var(--weather-snow) 45%, transparent) 0 1.5px, transparent 2.5px) 0 0 / 46px 46px,
+    radial-gradient(circle at 70% 75%, color-mix(in srgb, var(--weather-snow) 30%, transparent) 0 1px, transparent 2px) 0 0 / 46px 46px;
+  animation: ambience-drift 6s linear infinite;
+}
+
+/* Clear: a slow breathing glow from the top, sun by day and moon at night. */
+.ambience:is([data-sky="clear"], [data-sky="partly"])::before { inset: 0; background: radial-gradient(ellipse 80% 45% at 50% -5%, color-mix(in srgb, var(--icon-sun) 16%, transparent), transparent 70%); animation: ambience-breathe 9s ease-in-out infinite alternate; }
+.ambience:is([data-sky="clear-night"], [data-sky="partly-night"])::before { inset: 0; background: radial-gradient(ellipse 70% 40% at 50% -5%, color-mix(in srgb, var(--icon-moon) 14%, transparent), transparent 70%); animation: ambience-breathe 11s ease-in-out infinite alternate; }
+
+/* Fog and wind: a haze sliding sideways, slow for fog, quicker for wind. */
+.ambience:is([data-sky^="fog"], [data-sky^="wind"])::before { inset: 0 -50%; background: linear-gradient(90deg, transparent 20%, color-mix(in srgb, var(--weather-fog) 10%, transparent) 50%, transparent 80%); animation: ambience-slide 24s ease-in-out infinite alternate; }
+.ambience[data-sky^="wind"]::before { background: repeating-linear-gradient(90deg, transparent 0 140px, color-mix(in srgb, var(--weather-wind) 9%, transparent) 140px 260px, transparent 260px 420px); animation-duration: 7s; animation-timing-function: linear; animation-direction: normal; }
+
+@keyframes ambience-fall { from { transform: rotate(8deg) translate3d(0, 0, 0); } to { transform: rotate(8deg) translate3d(0, 53px, 0); } }
+@keyframes ambience-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(46px, 46px, 0); } }
+@keyframes ambience-breathe { from { opacity: 0.6; } to { opacity: 1; } }
+@keyframes ambience-slide { from { transform: translate3d(-12%, 0, 0); } to { transform: translate3d(12%, 0, 0); } }
+@keyframes ambience-flash { 0%, 90%, 100% { opacity: 0; } 91% { opacity: 1; } 93% { opacity: 0.2; } 94% { opacity: 0.8; } }
+
+@media (prefers-reduced-motion: reduce) { .ambience { display: none; } }
