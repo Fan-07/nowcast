@@ -11,8 +11,7 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
-      - key: NOWCAST_PORT
-        value: "10000"
+      # Render gives the port in PORT, which Nowcast reads by itself.
       - key: NOWCAST_HTTPS_PORT
         value: "0"  # Render serves https itself
       - key: NOWCAST_DEVICES
@@ -21,3 +20,5 @@ services:
         value: ""  # no GPU on Render; the local AI stays on your own computer
       - key: NOWCAST_CONTACT
         value: https://fan-07.github.io
+      - key: NOWCAST_VAPID_KEY
+        sync: false  # set it once in the dashboard (see .env.example), so alerts survive restarts
