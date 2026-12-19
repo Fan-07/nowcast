@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as UrlPart
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -122,6 +123,8 @@ class PushKeys(BaseModel):
     auth: Annotated[str, StringConstraints(min_length=10, max_length=100)]
 
 
+ANDROID_PACKAGE = "io.github.fan07.nowcast"  # android/app/build.gradle
+
 # The push services browsers use. The server posts to the address a page gives it, so it only
 # accepts these: anything else would let a page make the server call wherever it likes.
 PUSH_HOSTS = re.compile(
@@ -150,6 +153,9 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
         await devices.stop()
 
     app = FastAPI(title="Nowcast", lifespan=lifespan)
+    # Phones on mobile data: the state the page polls shrinks about 6x, the page's own files too.
+    # Live updates (text/event-stream) are left alone so they still arrive at once.
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
     settings = devices.base
     service = Current()  # the calling device's own service, inside a request
 
@@ -225,6 +231,21 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
         return service.store.events(status=status, limit=min(max(limit, 1), 500))
 
     # --- the page ----------------------------------------------------------------------------
+
+    @app.get("/.well-known/assetlinks.json")
+    def asset_links() -> list:
+        """Tells Android the Nowcast app and this site belong together, so the app shows the site
+        full screen with no browser bar, and its alerts as the app's own."""
+        return [
+            {
+                "relation": ["delegate_permission/common.handle_all_urls"],
+                "target": {
+                    "namespace": "android_app",
+                    "package_name": ANDROID_PACKAGE,
+                    "sha256_cert_fingerprints": list(settings.android_certs),
+                },
+            }
+        ]
 
     @app.get("/api/config")
     def config() -> dict:

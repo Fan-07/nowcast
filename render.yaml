@@ -6,7 +6,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install uv && uv sync --frozen --no-dev
-    startCommand: uv run nowcast
+    startCommand: uv run --frozen --no-dev nowcast  # without --no-dev uv adds the test tools at every start
     healthCheckPath: /api/config
     envVars:
       - key: PYTHON_VERSION
