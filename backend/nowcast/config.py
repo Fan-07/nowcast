@@ -47,6 +47,11 @@ class Settings:
     passcode: str = ""  # asked once of anyone coming through the tunnel; made up when empty
     contact: str = "https://fan-07.github.io"  # given to push services with each alert
     vapid_key: str = ""  # the push signing key; empty: made once and kept in data/vapid.pem
+    # SHA-256 fingerprints of the keys the Android app is signed with (public, not secrets). The
+    # site lists them at /.well-known/assetlinks.json so the app opens without a browser bar.
+    android_certs: tuple[str, ...] = (
+        "4D:B9:50:A0:13:06:B9:B5:B5:5C:EB:8B:8B:92:E5:75:D8:2D:61:5D:55:9A:F5:13:7A:9D:77:32:C5:2B:34:A5",
+    )
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
 
@@ -100,6 +105,7 @@ def load_settings() -> Settings:
         passcode=env("NOWCAST_PASSCODE", "").strip(),
         contact=env("NOWCAST_CONTACT", "").strip() or Settings.contact,
         vapid_key=env("NOWCAST_VAPID_KEY", "").strip(),
+        android_certs=tuple(_list(env("NOWCAST_ANDROID_CERTS", ""))) or Settings.android_certs,
     )
 
 

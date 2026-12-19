@@ -188,3 +188,10 @@ def test_push_subscriptions_come_and_go(api, svc):
     assert svc.push.wanted
     assert api.post("/api/push/off", json={"endpoint": SUB["endpoint"]}).status_code == 204
     assert not svc.push.wanted
+
+
+def test_the_android_app_is_vouched_for(api):
+    (link,) = api.get("/.well-known/assetlinks.json").json()
+    assert link["target"]["package_name"] == "io.github.fan07.nowcast"
+    (print_,) = link["target"]["sha256_cert_fingerprints"]
+    assert len(print_.split(":")) == 32
