@@ -5,7 +5,7 @@
   "version": "0.1.0",
   "identifier": "io.github.fan07.nowcast",
   "build": {
-    "frontendDist": "https://nowcast.onrender.com"
+    "frontendDist": "https://nowcast-f4ho.onrender.com"
   },
   "app": {
     "windows": [

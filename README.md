@@ -15,7 +15,7 @@ No accounts, no keys, no ads. Only coordinates and searches leave the server, to
 | on | how |
 |---|---|
 | **Android** | download `nowcast-vX.apk` from [Releases](https://github.com/Fan-07/nowcast/releases/latest), open it, allow **Install unknown apps** for your browser once, then **Install**. Android 7 or newer, with Chrome (or another Chromium browser) on the phone |
-| **iPhone** | open the Nowcast site in Safari, **Share → Add to Home Screen**. Apple doesn't allow installing apps from GitHub |
+| **iPhone** | open [nowcast-f4ho.onrender.com](https://nowcast-f4ho.onrender.com) in Safari, **Share → Add to Home Screen**. Apple doesn't allow installing apps from GitHub |
 | **Windows, Mac, Linux** | the installer for your system from [Releases](https://github.com/Fan-07/nowcast/releases/latest) |
 
 The apps open the hosted Nowcast, so they update by themselves whenever the site does. A new download is only needed when a release says so. Allow location and turn on alerts from the bell, and alerts reach you with the phone locked and the app closed.
