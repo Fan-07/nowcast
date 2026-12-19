@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import secrets
 import shutil
 import socket
@@ -121,8 +122,16 @@ class PushKeys(BaseModel):
     auth: Annotated[str, StringConstraints(min_length=10, max_length=100)]
 
 
+# The push services browsers use. The server posts to the address a page gives it, so it only
+# accepts these: anything else would let a page make the server call wherever it likes.
+PUSH_HOSTS = re.compile(
+    r"^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com"
+    r"|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)/"
+)
+
+
 class PushIn(BaseModel):
-    endpoint: Annotated[str, StringConstraints(pattern=r"^https://", max_length=1000)]
+    endpoint: Annotated[str, StringConstraints(pattern=PUSH_HOSTS.pattern, max_length=1000)]
     keys: PushKeys
 
 
@@ -199,6 +208,8 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
     def status() -> dict:
         return {
             "last_refresh": service.last_refresh,
+            "last_fetch": max((s["at"] or 0 for s in service.aggregator.status.values()), default=0)
+            or None,
             "last_error": service.last_error,
             "poll_minutes": settings.poll_minutes,
             "map": "google" if settings.google_key else "open",
@@ -278,8 +289,12 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
 
     @app.get("/api/here/rough")
     async def rough_here(request: Request):
-        """Where the internet connection is, for when the browser cannot find the device."""
-        return await locate_ip(service.client, request.client.host if request.client else None)
+        """Where the internet connection is, for when the browser cannot find the device.
+        Behind a host's proxy (Render) the connection is the proxy's, so its note of the
+        original address comes first. A made-up note only misplaces the one who sent it."""
+        forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        ip = forwarded or (request.client.host if request.client else None)
+        return await locate_ip(service.client, ip)
 
     @app.put("/api/here")
     async def here(body: Point):
@@ -360,8 +375,10 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
 
     @app.post("/api/refresh")
     async def refresh() -> dict:
-        """Fetches every source now and returns once the engine has run."""
-        await service.refresh()
+        """Fetches every source now and returns once the engine has run. At most once a
+        minute: the free sources have daily limits, and the answer would not change."""
+        if not service.last_refresh or service.now() - service.last_refresh >= 60:
+            await service.refresh()
         return {"last_refresh": service.last_refresh}
 
     @app.get("/api/live")
