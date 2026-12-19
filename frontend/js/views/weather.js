@@ -49,7 +49,8 @@ export function weatherView(app) {
     app.fill(bar,
       iconButton("map", "Map Mode", app.toMap, { "data-focus": "map" }),
       h("div", { class: "bar__place" }, h("h1", null, p ? app.nameOf(p) : "Weather"),
-        p?.role === "here" && !app.state.position ? h("p", null, "Last known location") : p?.updated_at > 0 && h("p", null, `Updated ${clock(p.updated_at, p.timezone)}`)),
+        p && !p.id && app.state.chosen.rough ? h("p", null, "Roughly where you are")
+          : p?.role === "here" && !app.state.position ? h("p", null, "Last known location") : p?.updated_at > 0 && h("p", null, `Updated ${clock(p.updated_at, p.timezone)}`)),
       p && !p.id && button("Save", save, true),
       app.locateButton(),
       iconButton("places", "Places", () => app.go("places"), { "data-focus": "places" }),

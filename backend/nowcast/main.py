@@ -309,13 +309,16 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
         return await service.days(lat, lon)
 
     @app.get("/api/here/rough")
-    async def rough_here(request: Request):
+    async def rough_here(
+        request: Request,
+        tz: Annotated[str, Query(max_length=64, pattern=r"^[A-Za-z0-9_+/-]*$")] = "",
+    ):
         """Where the internet connection is, for when the browser cannot find the device.
         Behind a host's proxy (Render) the connection is the proxy's, so its note of the
         original address comes first. A made-up note only misplaces the one who sent it."""
         forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
         ip = forwarded or (request.client.host if request.client else None)
-        return await locate_ip(service.client, ip)
+        return await locate_ip(service.client, ip, tz)
 
     @app.put("/api/here")
     async def here(body: Point):
