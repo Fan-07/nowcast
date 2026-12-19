@@ -19,6 +19,8 @@ URL = "https://api.met.no/weatherapi/locationforecast/2.0/complete"
 HEADERS = {"User-Agent": "nowcast/0.1 (local weather nowcast)"}
 HOUR = 3600
 KMH_PER_MS = 3.6
+AT_ONCE = 8  # their limit is about 20 a second; a long road asks for many points together
+_gates: dict[asyncio.AbstractEventLoop, asyncio.Semaphore] = {}  # a semaphore serves one loop
 
 # MET Norway symbol (without _day/_night/_polartwilight) -> nearest WMO code
 CODES = {
@@ -121,8 +123,14 @@ def parse(payload: dict, spot: Spot, now: int) -> Series:
 
 
 async def _get(client: httpx.AsyncClient, lat: float, lon: float) -> dict:
+    loop = asyncio.get_running_loop()
+    if loop not in _gates:
+        for old in [k for k in _gates if k.is_closed()]:
+            del _gates[old]
+        _gates[loop] = asyncio.Semaphore(AT_ONCE)
     params = {"lat": f"{lat:.4f}", "lon": f"{lon:.4f}"}
-    return await get_json(client, URL, params, headers=HEADERS)
+    async with _gates[loop]:
+        return await get_json(client, URL, params, headers=HEADERS)
 
 
 class MetNorway:
