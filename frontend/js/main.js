@@ -4,7 +4,7 @@ import { api } from "./api.js";
 import { createBadges } from "./components/badge.js";
 import { button, iconButton } from "./components/parts.js";
 import { fill, h } from "./dom.js";
-import { headlineText } from "./format.js";
+import { clock, headlineText } from "./format.js";
 import { icon } from "./icons.js";
 import { createLocator, trouble } from "./locate.js";
 import { createMap } from "./map/index.js";
@@ -293,6 +293,11 @@ let offline = false;
 async function poll() {
   try {
     await reload();
+    if (state.server.offline) { // no signal: the last weather this device saw, and when it was
+      if (!offline) say(`No signal. Showing the weather from ${clock(state.server.saved_at, Intl.DateTimeFormat().resolvedOptions().timeZone)}.`);
+      offline = true;
+      return;
+    }
     if (offline) { offline = false; say(""); }
     const { place, forecast } = state.chosen;
     if (place && !(Date.now() / 1000 - forecast?.updated_at < UNSAVED_SECONDS)) loadChosen();
@@ -300,6 +305,28 @@ async function poll() {
     if (!offline) say(e.message);
     offline = true;
   }
+}
+
+// --- a newer app ---
+
+const APP = "nowcast-app";
+/** "1.10.0" is newer than "1.9.2". */
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => v.split(".").map((n) => parseInt(n, 10) || 0));
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+};
+/** The Android and desktop apps open the site as ?app=android-0.1.2; the website updates by
+ * itself, so only they are offered a newer download from GitHub. */
+async function checkForUpdate() {
+  const given = new URLSearchParams(location.search).get("app");
+  if (given) localStorage.setItem(APP, given);
+  const [kind, version] = (given ?? localStorage.getItem(APP) ?? "").split("-");
+  if (!version) return;
+  const found = await api.release().catch(() => null);
+  if (!found?.version || !newer(found.version, version)) return;
+  state.update = { version: found.version, link: kind === "android" && found.apk ? found.apk : found.url };
+  refresh();
 }
 
 // --- where you are ---
@@ -429,6 +456,7 @@ async function start() {
   });
   api.live(poll);
   enablePush(); // already allowed: make sure the server still knows this device
+  checkForUpdate();
   setInterval(() => !document.hidden && poll(), POLL_MS); // a hidden page saves the battery
   setInterval(() => !document.hidden && refresh(), POLL_MS / 2); // keeps "in 35 min" honest
   document.addEventListener("visibilitychange", () => !document.hidden && poll());

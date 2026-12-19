@@ -64,7 +64,10 @@ export function weatherView(app) {
       alerts.map((a) => h("section", { class: "card card--news", "data-condition": a.headline.kind },
         icon(a.headline.kind), h("div", { class: "row__text" }, h("h2", null, headlineText(a.headline, a.subject)), h("p", null, a.label)), iconButton("close", "Dismiss", () => app.dismiss(a.id)))),
       p.headline && !told && h("section", { class: "card card--news", "data-condition": p.headline.kind }, icon(p.headline.kind), h("h2", null, headlineText(p.headline, "place"))),
-      app.state.server.plan && planCard(app, app.state.server.plan));
+      app.state.server.plan && planCard(app, app.state.server.plan),
+      app.state.update && h("section", { class: "card card--news" }, icon("download"),
+        h("div", { class: "row__text" }, h("h2", null, `Nowcast ${app.state.update.version} is out`), h("p", null, "Install it over this one. Your places stay.")),
+        button("Update", () => window.open(app.state.update.link, "_blank", "noopener"), true)));
     news.hidden = !news.children.length;
   }
 

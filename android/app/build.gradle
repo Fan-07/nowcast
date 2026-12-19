@@ -8,6 +8,7 @@ plugins {
 // The hosted Nowcast the app opens. Build for another server with -PnowcastUrl=https://...
 def site = new URI((project.findProperty("nowcastUrl") ?: "https://nowcast-f4ho.onrender.com").toString())
 def host = site.host
+def version = (project.findProperty("versionName") ?: "0.1.2").toString()
 // The release key (PKCS12). Without it the APK is signed with a throwaway debug key, which
 // installs fine but cannot update an install signed with the real key.
 def keystore = System.getenv("NOWCAST_KEYSTORE")
@@ -21,9 +22,10 @@ android {
         minSdk 24  // Android 7.0, what the browser helper needs
         targetSdk 36
         versionCode((project.findProperty("versionCode") ?: "1").toString().toInteger())
-        versionName((project.findProperty("versionName") ?: "0.1.0").toString())
+        versionName version
 
-        resValue "string", "launchUrl", "https://${host}/"
+        // ?app= tells the site which app and version opened it, so it can offer a newer one
+        resValue "string", "launchUrl", "https://${host}/?app=android-${version}"
         resValue "string", "hostName", host
         resValue "string", "providerAuthority", "io.github.fan07.nowcast.fileprovider"
         // Tells Chrome this app and the site belong together; the site answers the same at

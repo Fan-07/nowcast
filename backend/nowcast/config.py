@@ -52,6 +52,7 @@ class Settings:
     android_certs: tuple[str, ...] = (
         "4D:B9:50:A0:13:06:B9:B5:B5:5C:EB:8B:8B:92:E5:75:D8:2D:61:5D:55:9A:F5:13:7A:9D:77:32:C5:2B:34:A5",
     )
+    releases: str = "Fan-07/nowcast"  # the GitHub repo the apps check for a newer version
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
 
@@ -106,6 +107,7 @@ def load_settings() -> Settings:
         contact=env("NOWCAST_CONTACT", "").strip() or Settings.contact,
         vapid_key=env("NOWCAST_VAPID_KEY", "").strip(),
         android_certs=tuple(_list(env("NOWCAST_ANDROID_CERTS", ""))) or Settings.android_certs,
+        releases=env("NOWCAST_RELEASES", "").strip() or Settings.releases,
     )
 
 
