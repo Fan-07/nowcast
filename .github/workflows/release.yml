@@ -127,3 +127,16 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk "nowcast-$TAG.apk"
           gh release upload "$TAG" "nowcast-$TAG.apk" --clobber
+
+  labels:
+    needs: [create, desktop, android]
+    # still labels what there is when one of the builds failed
+    if: ${{ !cancelled() && github.ref_type == 'tag' && needs.create.result == 'success' }}
+    name: Say which file is for which device
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: python3 tools/label_release.py "$TAG"
