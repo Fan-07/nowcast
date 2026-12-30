@@ -16,9 +16,19 @@ No accounts, no keys, no ads. Only coordinates and searches leave the server, to
 |---|---|
 | **Android** | download `nowcast-vX.apk` from [Releases](https://github.com/Fan-07/nowcast/releases/latest), open it, allow **Install unknown apps** for your browser once, then **Install**. Android 7 or newer, with Chrome (or another Chromium browser) on the phone |
 | **iPhone** | open [nowcast-f4ho.onrender.com](https://nowcast-f4ho.onrender.com) in Safari, **Share → Add to Home Screen**. Apple doesn't allow installing apps from GitHub |
-| **Windows, Mac, Linux** | the installer for your system from [Releases](https://github.com/Fan-07/nowcast/releases/latest) |
+| **Windows, Mac, Linux** | the file marked for your system on [Releases](https://github.com/Fan-07/nowcast/releases/latest). The Mac one needs an Apple chip (M1 or newer) |
 
-The apps open the hosted Nowcast, so they update by themselves whenever the site does. A new download is only needed when a release says so. Allow location and turn on alerts from the bell, and alerts reach you with the phone locked and the app closed.
+The apps open the hosted Nowcast, so they update by themselves whenever the site does. When the app itself has a newer version, an **Update** button shows on the weather page. Allow location and turn on alerts from the bell, and alerts reach you with the phone locked and the app closed.
+
+## New in 0.1.2
+
+| what | how it works |
+|---|---|
+| **Trips without signal** | press **Start** while you're online and the phone keeps the road, the map along it and the forecast. If the signal drops, your dot keeps moving along the saved road, and the app says how old the forecast is. A new route needs signal again |
+| **Opens offline** | with no signal the app shows the last weather it saw, and when that was |
+| **Update button** | the Android and desktop apps say when a newer version is on GitHub, with a button to get it. On 0.1.1 or older, install 0.1.2 by hand once |
+| **New icon** | a blue pixel water drop, sharp at every size |
+| **Clearer downloads** | the release page says which file is for which device |
 
 ## Run your own
 
@@ -64,6 +74,7 @@ Optionally, a small AI model running on your computer through Ollama gives a sec
 | MET Norway | backup forecast when Open-Meteo is over its daily limit |
 | RainViewer | live radar on the map |
 | OSRM, Photon, OpenFreeMap, OpenStreetMap | routes, search and the map, no key |
+| Open-Meteo place names, Nominatim | backup for search and place names when Photon says no |
 | Google, WeatherAPI, OpenWeatherMap | optional, with a key in `.env` (see `.env.example`) |
 | Ollama | optional local second opinion (`qwen3:1.7b`, fits a 4 GB GPU) |
 
@@ -79,10 +90,10 @@ Measured on the current version, with three saved places.
 
 | | phone app | server |
 |---|---|---|
-| download / install | 0.8 MB APK | about 130 MB with its Python packages |
+| download / install | 0.9 MB APK | about 130 MB with its Python packages |
 | memory | about 5 MB of page memory, about 22 MB with the map open (inside Chrome) | about 100 MB |
 | processor | nothing while the app is closed; a hidden app stops asking for updates | about 0.1% when idle, 0.07 s of work per refresh, every 10 minutes |
-| storage | about 2 MB of cached app files, plus map tiles your browser keeps | about 1 MB of saved data |
+| storage | about 2 MB of cached app files, plus map tiles: roughly 5–10 MB for a 150 km trip, 2,500 tiles at most | about 1 MB of saved data |
 | mobile data | about 550 KB the first time, then about 2 KB a minute while it's open, plus map tiles as you move | Open-Meteo's free daily limit covers about 15 places at a 10-minute refresh; past that MET Norway keeps every place updated on its own |
 | battery | no background work; alerts arrive by push | |
 
