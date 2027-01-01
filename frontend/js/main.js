@@ -319,6 +319,7 @@ const newer = (a, b) => {
 /** The Android and desktop apps open the site as ?app=android-0.1.2; the website updates by
  * itself, so only they are offered a newer download from GitHub. */
 async function checkForUpdate() {
+  if (window.NowcastApp) return; // the Android app asks by itself, with its own Update now window
   const given = new URLSearchParams(location.search).get("app");
   if (given) localStorage.setItem(APP, given);
   const [kind, version] = (given ?? localStorage.getItem(APP) ?? "").split("-");

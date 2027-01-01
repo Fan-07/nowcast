@@ -7,12 +7,17 @@ const SOON_SECONDS = 3600; // alerts this close are urgent: they chime and stay 
 const CHIME_WITHIN_SECONDS = 120; // a chime for old news would only confuse
 let audio;
 
+// Inside the Android app there is no browser push: the app shows alerts itself, and checks for
+// new ones in the background while it is closed.
+const inApp = () => window.NowcastApp;
+
 export const notificationState = () =>
-  !window.isSecureContext ? "insecure" : "Notification" in window ? Notification.permission : "unsupported";
+  inApp() ? inApp().notificationState() : !window.isSecureContext ? "insecure" : "Notification" in window ? Notification.permission : "unsupported";
 export const chimeOn = () => localStorage.getItem(CHIME) === "on";
 
 export async function enableNotifications() {
-  if (notificationState() === "default") await Notification.requestPermission();
+  if (inApp() && notificationState() === "default") await new Promise((done) => { window.nowcastAllowed = done; inApp().askNotifications(); });
+  else if (notificationState() === "default") await Notification.requestPermission();
   await enablePush();
 }
 
@@ -20,6 +25,7 @@ const fromBase64 = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replac
 
 /** Alerts with the app closed: asks the browser's push service for an address and hands it to the server. */
 export async function enablePush() {
+  if (inApp()) return notificationState() === "granted" && inApp().watchAlerts();
   if (notificationState() !== "granted" || !("serviceWorker" in navigator) || !("PushManager" in window)) return false;
   try {
     const worker = await navigator.serviceWorker.ready;
@@ -76,6 +82,7 @@ const urgent = (a) => a.headline.starts_at - a.created_at < SOON_SECONDS || a.he
 export function announce(alerts) {
   if (notificationState() === "granted") {
     for (const a of claim(NOTIFIED, alerts)) {
+      if (inApp()) { inApp().notify(headlineText(a.headline, a.subject), a.label, `nowcast-${idOf(a)}`); continue; }
       const n = new Notification(headlineText(a.headline, a.subject), { body: a.label, tag: `nowcast-${idOf(a)}`, requireInteraction: urgent(a) });
       n.onclick = () => { window.focus(); n.close(); };
     }
