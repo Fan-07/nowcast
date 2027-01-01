@@ -28,9 +28,12 @@ jobs:
           target: google_apis_playstore
           arch: x86_64
           disable-animations: true
+          # drawn inside the emulated phone: the host's GPU stand-in crashed on the app's web view
+          emulator-options: -no-window -gpu guest -no-snapshot -noaudio -no-boot-anim
           script: |
             adb install -r android/app/build/outputs/apk/release/app-release.apk
             adb logcat -c
+            (adb logcat > full.txt &)  # kept even if the emulator goes down
             adb shell monkey -p io.github.fan07.nowcast -c android.intent.category.LAUNCHER 1
             sleep 45
             timeout 60 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" || true
@@ -49,3 +52,4 @@ jobs:
             crash.txt
             app.txt
             screen.png
+            full.txt
