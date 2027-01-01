@@ -1,4 +1,4 @@
-# Installs the Android app on an emulator with Chrome, opens it and keeps the crash log.
+# Installs the Android app on an emulator, opens it, and keeps the crash log and a screenshot.
 name: Android check
 on:
   pull_request:
@@ -32,11 +32,14 @@ jobs:
             adb install -r android/app/build/outputs/apk/release/app-release.apk
             adb logcat -c
             adb shell monkey -p io.github.fan07.nowcast -c android.intent.category.LAUNCHER 1
-            sleep 40
+            sleep 75  # the free server can take most of a minute to wake
             adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" || true
             adb logcat -d -b crash > crash.txt || true
-            adb logcat -d | grep -iE "AndroidRuntime|nowcast|browserhelper|TrustedWebActivity|FATAL" | tail -200 > app.txt || true
+            adb logcat -d | grep -iE "AndroidRuntime|nowcast|chromium|Console|FATAL" | tail -200 > app.txt || true
             adb exec-out screencap -p > screen.png || true
+            adb shell input tap 540 1200; sleep 3  # a tap on the map, then back: still open?
+            adb shell input keyevent 4; sleep 2
+            adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" || true
             echo "== crash buffer =="; cat crash.txt; echo "== app log =="; cat app.txt
       - uses: actions/upload-artifact@v4
         if: always()
