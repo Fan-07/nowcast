@@ -8,6 +8,7 @@
 .map__canvas { width: 100%; height: 100%; }
 .map-anchor { position: absolute; width: 0; height: 0; }
 .map-anchor > * { position: absolute; translate: -50% -50%; }
+button.me { padding: 0; cursor: pointer; }
 .me { width: 1.125rem; height: 1.125rem; background: var(--ink); border: 3px solid var(--ground); border-radius: 50%; box-shadow: 0 0 0 2px var(--ink); }
 .map-pin { position: absolute; left: 50%; top: 50%; width: 1.5rem; height: 1.5rem; translate: -50% -50%; background: radial-gradient(circle, var(--ink) 22%, transparent 26%); border: 2px solid var(--ink); border-radius: 50%; }
 .maplibregl-map { font: inherit; }

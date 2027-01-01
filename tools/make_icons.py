@@ -1,78 +1,69 @@
-"""Draws Nowcast's icon, a blue pixel water droplet, at every size the apps need.
+"""Draws Nowcast's icon, a smooth blue water drop, at every size the apps need.
 
-Run from the repo root: uv run --with pillow python tools/make_icons.py
+Every size is drawn from the curve itself (8x bigger, then shrunk), so none is a blown-up copy of
+a small one. Run from the repo root: uv run --with pillow python tools/make_icons.py
 """
 
 import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
-BLUE, LIGHT, DEEP, SHINE = "#4aa8ff", "#a8d6ff", "#1f6fd1", "#ffffff"
-GRID = 26  # pixels from the tip of the drop to its bottom: fine enough to look smooth
-GAP = 0.12  # space between pixels, as a share of one; small, so the pixels sit close
-TOP, BOTTOM, WIDE = 0.03, 0.97, 0.56
-SUPER = 4  # drawn this much bigger, then shrunk, so edges stay sharp but not jagged
+TOP_LIGHT, BOTTOM_DEEP = (120, 196, 255), (22, 98, 214)  # lit from the top left
+SUPER = 8
 
 
-def inside(u: float, v: float) -> bool:
+def outline(size: float, share: float) -> list[tuple[float, float]]:
     """The classic drop curve: a point at the top swelling into a round bottom."""
-    y = (v - TOP) / (BOTTOM - TOP) * 2 - 1
-    if not -1 <= y <= 1:
-        return False
-    t = math.acos(-y)
-    return abs(u - 0.5) <= WIDE * math.sin(t) * math.sin(t / 2) ** 1.6
+    tall = size * share
+    wide = tall * 0.56
+    top = (size - tall) / 2
+    points = []
+    for i in range(721):
+        t = 2 * math.pi * i / 720
+        x = math.sin(t) * math.sin(t / 2) ** 1.6
+        y = -math.cos(t)
+        points.append((size / 2 + x * wide, top + (y + 1) / 2 * tall))
+    return points
 
 
-def colour(u: float, v: float, step: float) -> str:
-    if (u - 0.37) ** 2 / 0.8 + (v - 0.6) ** 2 <= 0.035**2:
-        return SHINE
-    if (u - 0.38) ** 2 / 0.7 + (v - 0.63) ** 2 <= 0.085**2:
-        return LIGHT
-    if not inside(u + 2 * step, v + 2 * step):  # the lower right rim, turned from the light
-        return DEEP
-    return BLUE
-
-
-def cells(fill: str | None = None):
-    """(column, row, colour) of every pixel of the drop, on a GRID x GRID board."""
-    for row in range(GRID):
-        for col in range(GRID):
-            u, v = (col + 0.5) / GRID, (row + 0.5) / GRID
-            if inside(u, v):
-                yield col, row, fill or colour(u, v, 1 / GRID)
-
-
-def draw(size: int, share: float, background: str | None = "#000000", fill: str | None = None):
-    """The drop filling `share` of a size x size square."""
-    if size * share < 100:  # too small to see the pixels: shrink a big one so the shape stays clean
-        return draw(512, share, background, fill).resize((size, size), Image.LANCZOS)
+def draw(size: int, share: float, background=(0, 0, 0, 255), white: bool = False) -> Image.Image:
     big = size * SUPER
-    image = Image.new("RGBA", (big, big), background or (0, 0, 0, 0))
-    pen = ImageDraw.Draw(image)
-    board = big * share
-    pitch = board / GRID
-    left, top = (big - board) / 2, (big - board) / 2
-    gap = pitch * GAP / 2
-    for col, row, c in cells(fill):
-        x, y = left + col * pitch, top + row * pitch
-        pen.rounded_rectangle(
-            (x + gap, y + gap, x + pitch - gap, y + pitch - gap), radius=pitch * 0.18, fill=c
+    shape = Image.new("L", (big, big), 0)
+    ImageDraw.Draw(shape).polygon(outline(big, share), fill=255)
+    if white:
+        fill = Image.new("RGBA", (big, big), (255, 255, 255, 255))
+    else:
+        # a diagonal fade from light to deep blue, then a soft glint on the lit side
+        down = Image.linear_gradient("L").resize((big, big))
+        ramp = ImageChops.add(
+            down.point(lambda v: v // 2),
+            down.transpose(Image.Transpose.ROTATE_90).point(lambda v: (255 - v) // 2),
         )
+        fill = Image.composite(
+            Image.new("RGB", (big, big), BOTTOM_DEEP), Image.new("RGB", (big, big), TOP_LIGHT), ramp
+        ).convert("RGBA")
+        glint = Image.new("L", (big, big), 0)
+        tall, top = big * share, (big - big * share) / 2
+        cx, cy, r = big * 0.5 - tall * 0.13, top + tall * 0.62, tall * 0.075
+        ImageDraw.Draw(glint).ellipse(
+            (cx - r * 0.75, cy - r * 1.3, cx + r * 0.75, cy + r * 1.3), fill=200
+        )
+        glint = glint.filter(ImageFilter.GaussianBlur(big * 0.004))
+        fill = Image.composite(Image.new("RGBA", (big, big), (255, 255, 255, 255)), fill, glint)
+    image = Image.new("RGBA", (big, big), background or (0, 0, 0, 0))
+    image.paste(fill, (0, 0), shape)
     return image.resize((size, size), Image.LANCZOS)
 
 
 def svg() -> str:
-    cell, gap = 512 * 0.8 / GRID, 512 * 0.8 / GRID * GAP / 2
-    left = 512 * 0.1
-    rects = "".join(
-        f'<rect x="{left + col * cell + gap:.1f}" y="{left + row * cell + gap:.1f}" '
-        f'width="{cell - 2 * gap:.1f}" height="{cell - 2 * gap:.1f}" rx="{cell * 0.18:.1f}" fill="{c}"/>'
-        for col, row, c in cells()
-    )
+    d = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in outline(512, 0.8)[::6]) + " Z"
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
-        f'<rect width="512" height="512" fill="#000"/>{rects}</svg>\n'
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0" stop-color="#78c4ff"/><stop offset="1" stop-color="#1662d6"/></linearGradient></defs>'
+        f'<rect width="512" height="512" fill="#000"/><path d="{d}" fill="url(#g)"/>'
+        '<ellipse cx="202" cy="315" rx="19" ry="32" fill="#fff" opacity=".8"/></svg>\n'
     )
 
 
@@ -94,10 +85,11 @@ def main():
         draw(round(108 * scale), 0.5, background=None).save(
             res / f"mipmap-{dpi}/ic_launcher_foreground.png"
         )
-        draw(round(24 * scale), 0.9, background=None, fill="#ffffff").save(
+        draw(round(24 * scale), 0.9, background=None, white=True).save(
             res / f"drawable-{dpi}/ic_notification.png"
         )
-    draw(288, 0.8, background=None).save(res / "drawable/splash.png")
+    # the opening logo, 160dp: drawn for the sharpest screens so phones only ever shrink it
+    draw(640, 0.9, background=None).save(res / "drawable-xxxhdpi/splash.png")
 
 
 if __name__ == "__main__":

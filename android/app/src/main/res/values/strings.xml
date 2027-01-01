@@ -2,4 +2,12 @@
 <resources>
     <string name="appName">Nowcast</string>
     <color name="background">#000000</color>
+    <string name="alertsChannel">Weather alerts</string>
+    <string name="updateTitle">Nowcast %1$s is out</string>
+    <string name="updateMessage">You have %1$s. The update downloads and installs over this one, and everything you saved stays.</string>
+    <string name="updateNow">Update now</string>
+    <string name="updateLater">Later</string>
+    <string name="updateAllow">Allow Nowcast to install its updates, then come back.</string>
+    <string name="updateDownloading">Downloading Nowcast %1$s</string>
+    <string name="updateFailed">The update didn\'t download. Check your connection and try again later.</string>
 </resources>
