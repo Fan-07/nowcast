@@ -58,7 +58,7 @@ Away from home: set `NOWCAST_TUNNEL=on` in `.env` (needs `cloudflared`). It prin
 | screen | what happens there |
 |---|---|
 | **Weather** | now, the next 24 hours as dots, and ten days. tap a place to switch |
-| **Map Mode** | live rain radar, search, saved places. drag one place onto another for the route between them |
+| **Map Mode** | a clean map, search, saved places. tap your blue dot to jump back to you. drag one place onto another for the route between them |
 | **Directions** | car, cycle, walk side by side. drag along the dots to try other leaving times, **Start** to follow it stop by stop |
 | **Alerts** | saved trips warn you up to 4 hours before you leave. **Alert me** on a place watches it during hours you pick |
 
@@ -72,7 +72,6 @@ Optionally, a small AI model running on your computer through Ollama gives a sec
 |---|---|
 | ECMWF, GFS, ICON (via Open-Meteo) | the forecast, three views to compare |
 | MET Norway | backup forecast when Open-Meteo is over its daily limit |
-| RainViewer | live radar on the map |
 | OSRM, Photon, OpenFreeMap, OpenStreetMap | routes, search and the map, no key |
 | Open-Meteo place names, Nominatim | backup for search and place names when Photon says no |
 | Google, WeatherAPI, OpenWeatherMap | optional, with a key in `.env` (see `.env.example`) |
@@ -82,7 +81,6 @@ Optionally, a small AI model running on your computer through Ollama gives a sec
 |---|---|
 | the next few hours along a route | street-level detail (the models are 10–25 km squares) |
 | catching sudden changes early | live traffic (only with a Google key) |
-| working with no keys at all | radar into the future (it shows the last two hours) |
 
 ## How heavy it is
 

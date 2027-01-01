@@ -92,8 +92,6 @@ export const api = {
   testAlert: () => call("/alerts/test", "POST"),
   pushKey: () => call("/push/key"),
   pushOn: ({ endpoint, keys }) => call("/push", "POST", { endpoint, keys }),
-  /** The newest weather-radar picture: { tiles, at, max_zoom, credit }, or { tiles: "" }. */
-  radar: () => call("/radar"),
   rainTile: (z, x, y, at) => `/api/rain/${z}/${x}/${y}?${query({ at })}`,
   /** Runs onChange the moment the server has something new. Reconnects by itself. */
   live: (onChange) => { onLive = onChange; listen(); },

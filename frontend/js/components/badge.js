@@ -21,7 +21,10 @@ function hazard({ speed, road, metres, delay }) {
   return el;
 }
 
-export const dot = () => h("div", { class: "me", "aria-label": "Your location" });
+/** Where you are. Tapping it brings the map back to you. */
+export const dot = (onclick) => onclick
+  ? h("button", { class: "me", type: "button", "aria-label": "Your location: show it on the map", onclick: (e) => { e.stopPropagation(); onclick(); } })
+  : h("div", { class: "me", "aria-label": "Your location" });
 
 const DRAG_PX = 8; // a press that moves less than this is a tap
 const stopOf = new WeakMap(); // label → the place a dragged line can start or end at
@@ -84,7 +87,7 @@ export function createBadges(map, { onLink } = {}) {
       const { key, lat, lon, onclick, ...look } = b;
       const looks = JSON.stringify(look), old = made.get(key);
       if (old?.looks === looks) { next.set(key, old); continue; }
-      const el = b.kind === "me" ? dot() : b.kind === "cursor" ? h("div", { class: "me me--cursor", "aria-hidden": "true" }) : b.kind === "hazard" ? hazard(look) : badge({ ...look, onclick });
+      const el = b.kind === "me" ? dot(onclick) : b.kind === "cursor" ? h("div", { class: "me me--cursor", "aria-hidden": "true" }) : b.kind === "hazard" ? hazard(look) : badge({ ...look, onclick });
       if (look.link && onLink) linkable(el, look.link, onLink);
       next.set(key, { looks, el });
     }
