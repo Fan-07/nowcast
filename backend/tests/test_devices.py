@@ -93,3 +93,13 @@ def test_devices_come_back_after_a_restart(tmp_path, web):
     (folder / ("x" * 22 + ".db")).touch()
     (folder / "nope.db").touch()
     assert list(Devices.hosted(settings, cfg()).services) == ["x" * 22]
+
+
+def test_the_android_app_can_read_its_alerts_as_notifications(hosted):
+    a, _ = hosted
+    assert a.get("/api/alerts").json() == []
+    a.post("/api/alerts/test")
+    (alert,) = a.get("/api/alerts").json()
+    assert alert["title"] and alert["tag"].startswith("nowcast-")
+    switch(a, None)
+    assert a.get("/api/alerts").json() == []  # another phone sees none of them

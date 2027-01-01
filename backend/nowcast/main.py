@@ -23,7 +23,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from . import tunnel
+from . import push, tunnel
 from .config import ROOT, load_engine_config, load_settings
 from .devices import COOKIE as DEVICE_COOKIE
 from .devices import VALID as VALID_DEVICE
@@ -278,6 +278,12 @@ def create_app(target: NowcastService | Devices, poll: bool = True) -> FastAPI:
     @app.get("/api/state")
     def state() -> dict:
         return service.state()
+
+    @app.get("/api/alerts")
+    def alerts() -> list[dict]:
+        """The open alerts as the phone words them: the Android app checks this in the background."""
+        now = service.now()
+        return [push.message(a, now) for a in service.store.open_alerts(now)]
 
     @app.get("/api/search")
     async def search(
