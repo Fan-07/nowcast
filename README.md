@@ -14,11 +14,21 @@ No accounts, no keys, no ads. Only coordinates and searches leave the server, to
 
 | on | how |
 |---|---|
-| **Android** | download `nowcast-vX.apk` from [Releases](https://github.com/Fan-07/nowcast/releases/latest), open it, allow **Install unknown apps** for your browser once, then **Install**. Android 7 or newer, with Chrome (or another Chromium browser) on the phone |
+| **Android** | download `nowcast-vX.apk` from [Releases](https://github.com/Fan-07/nowcast/releases/latest), open it, allow **Install unknown apps** for your browser once, then **Install**. Android 7 or newer. No browser needed |
 | **iPhone** | open [nowcast-f4ho.onrender.com](https://nowcast-f4ho.onrender.com) in Safari, **Share → Add to Home Screen**. Apple doesn't allow installing apps from GitHub |
 | **Windows, Mac, Linux** | the file marked for your system on [Releases](https://github.com/Fan-07/nowcast/releases/latest). The Mac one needs an Apple chip (M1 or newer) |
 
-The apps open the hosted Nowcast, so they update by themselves whenever the site does. When the app itself has a newer version, an **Update** button shows on the weather page. Allow location and turn on alerts from the bell, and alerts reach you with the phone locked and the app closed.
+The Android app is an app of its own: its whole interface is inside the APK and opens at once, and only the weather comes from the server. When GitHub has a newer version, an **Update now** window downloads and installs it for you. Allow location and turn on alerts from the bell, and the app checks for alerts about every 15 minutes even when it's closed. The desktop app opens the hosted Nowcast.
+
+## New in 0.1.3
+
+| what | how it works |
+|---|---|
+| **Its own app** | the Android app no longer opens Chrome. Updating from 0.1.2 keeps the app, but its saved places start fresh once, because they lived in Chrome |
+| **Update now** | when a newer release is on GitHub, the app asks, downloads it and opens Android's installer. The first time, Android asks you to let Nowcast install updates |
+| **Sharp icon and opening logo** | a smooth blue drop, drawn at every size |
+| **Cleaner map** | the coloured rain radar is gone |
+| **Tap your dot** | the map flies back to where you are |
 
 ## New in 0.1.2
 
@@ -89,7 +99,7 @@ Measured on the current version, with three saved places.
 | | phone app | server |
 |---|---|---|
 | download / install | 0.9 MB APK | about 130 MB with its Python packages |
-| memory | about 5 MB of page memory, about 22 MB with the map open (inside Chrome) | about 100 MB |
+| memory | about 5 MB of page memory, about 22 MB with the map open | about 100 MB |
 | processor | nothing while the app is closed; a hidden app stops asking for updates | about 0.1% when idle, 0.07 s of work per refresh, every 10 minutes |
 | storage | about 2 MB of cached app files, plus map tiles: roughly 5–10 MB for a 150 km trip, 2,500 tiles at most | about 1 MB of saved data |
 | mobile data | about 550 KB the first time, then about 2 KB a minute while it's open, plus map tiles as you move | Open-Meteo's free daily limit covers about 15 places at a 10-minute refresh; past that MET Norway keeps every place updated on its own |
