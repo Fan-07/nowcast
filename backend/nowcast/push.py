@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 
 # Who runs this server, for the push services: an https host or a mailto. Set NOWCAST_CONTACT
 # to your own; the default is the project owner's GitHub Pages host, not a person's address.
-CONTACT = "https://fan-07.github.io"
+CONTACT = "https://fa-wn.github.io"
 TTL_SECONDS = 3600  # an alert older than this is no use; let the push service drop it
 GONE = (404, 410)  # the phone unsubscribed or the app was removed
 

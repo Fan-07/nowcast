@@ -11,7 +11,7 @@ import os
 import subprocess
 import sys
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "Fan-07/nowcast")
+REPO = os.environ.get("GITHUB_REPOSITORY", "fa-wn/nowcast")
 SITE = "https://nowcast-f4ho.onrender.com"
 START, END = "<!-- install-guide -->", "<!-- /install-guide -->"
 
