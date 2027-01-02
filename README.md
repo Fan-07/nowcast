@@ -68,7 +68,7 @@ Away from home: set `NOWCAST_TUNNEL=on` in `.env` (needs `cloudflared`). It prin
 | screen | what happens there |
 |---|---|
 | **Weather** | now, the next 24 hours as dots, and ten days. tap a place to switch |
-| **Map Mode** | a clean map, search, saved places. tap your blue dot to jump back to you. drag one place onto another for the route between them |
+| **Map Mode** | a clean map, search, saved places. turn it with two fingers, the compass puts north back up. the location button follows you, press it again to turn the map the way you face. drag one place onto another for the route between them |
 | **Directions** | car, cycle, walk side by side. drag along the dots to try other leaving times, **Start** to follow it stop by stop |
 | **Alerts** | saved trips warn you up to 4 hours before you leave. **Alert me** on a place watches it during hours you pick |
 
