@@ -35,6 +35,7 @@ jobs:
             adb logcat -c
             (adb logcat > full.txt &)  # kept even if the emulator goes down
             adb shell monkey -p io.github.fan07.nowcast -c android.intent.category.LAUNCHER 1
+            for i in 1 2 3 4; do timeout 20 adb exec-out screencap -p > opening-$i.png || true; done  # the logo while it loads
             sleep 45
             timeout 60 adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" || true
             timeout 60 adb logcat -d -b crash > crash.txt || true
@@ -52,4 +53,5 @@ jobs:
             crash.txt
             app.txt
             screen.png
+            opening-*.png
             full.txt

@@ -3,6 +3,13 @@
 @keyframes calm { from { opacity: 0.001; transform: translateY(20px); filter: blur(4px); } to { opacity: 1; transform: translateY(0); filter: blur(0); } }
 
 [data-mode="map"] .weather, body:not([data-mode]) .weather__page { visibility: hidden; }
+/* Until there is something to show: the logo, as big and as central as the Android app's own opening
+   screen, so one becomes the other. It only starts breathing when the wait gets noticeable. */
+.opening { position: fixed; inset: 0; z-index: 4; display: grid; place-items: center; background: var(--ground); }
+.opening img { width: 198px; height: 198px; animation: breathe 1.4s 1s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: 0.55; } }
+[data-mode] .opening { display: none; }
+
 [data-leaving] { pointer-events: none; }
 
 [data-leaving="weather"] .weather__page, [data-leaving="map"] :is(.map, .brand, .tools, .sheet, .headline-slot) { animation: calm 300ms var(--ease-calm) reverse both; }

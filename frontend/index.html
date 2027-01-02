@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
     <title>Nowcast</title>
-    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="icons/icon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <link rel="manifest" href="manifest.json" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -16,6 +16,7 @@
     <script type="module" src="js/main.js"></script>
   </head>
   <body>
+    <div class="opening"><img src="icons/icon.svg" alt="Nowcast is opening" decoding="sync" /></div>
     <div class="map" data-slot="map"></div>
     <div data-slot="chrome">
       <div class="map-free" data-slot="free"><div class="map-pin" data-slot="pin" hidden></div></div>

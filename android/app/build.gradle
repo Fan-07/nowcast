@@ -7,7 +7,7 @@ plugins {
 // The Nowcast server the app gets its weather from. Build for another with -PnowcastUrl=https://...
 def site = new URI((project.findProperty("nowcastUrl") ?: "https://nowcast-f4ho.onrender.com").toString())
 def host = site.host
-def version = (project.findProperty("versionName") ?: "0.1.3").toString()
+def version = (project.findProperty("versionName") ?: "0.1.4").toString()
 // The release key (PKCS12). Without it the APK is signed with a throwaway debug key, which
 // installs fine but cannot update an install signed with the real key.
 def keystore = System.getenv("NOWCAST_KEYSTORE")
@@ -17,6 +17,7 @@ def webAssets = layout.buildDirectory.dir("generated/web").get().asFile
 def packWeb = tasks.register("packWeb", Sync) {
     from("../../frontend") {
         exclude "tests/**", "*.md", "package.json"
+        exclude "icons/*-512.png", "icons/apple-touch-icon.png"  // only for installing from a browser
     }
     into new File(webAssets, "web")
 }
