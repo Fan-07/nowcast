@@ -10,6 +10,8 @@
 .map-anchor > * { position: absolute; translate: -50% -50%; }
 button.me { padding: 0; cursor: pointer; }
 .me { width: 1.125rem; height: 1.125rem; background: var(--ink); border: 3px solid var(--ground); border-radius: 50%; box-shadow: 0 0 0 2px var(--ink); }
+/* The way you face: a beam from the middle of the dot, turned by the map. */
+.me-beam { width: 5rem; height: 5rem; pointer-events: none; background: conic-gradient(from -32deg, var(--ink) 64deg, transparent 0); mask: radial-gradient(circle closest-side, var(--ground) 20%, transparent 90%); opacity: 0.55; }
 .map-pin { position: absolute; left: 50%; top: 50%; width: 1.5rem; height: 1.5rem; translate: -50% -50%; background: radial-gradient(circle, var(--ink) 22%, transparent 26%); border: 2px solid var(--ink); border-radius: 50%; }
 .maplibregl-map { font: inherit; }
 .maplibregl-ctrl-top-right { top: auto; bottom: calc(var(--sheet-share) + var(--space-1)); }

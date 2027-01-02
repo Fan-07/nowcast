@@ -61,6 +61,8 @@
 /* The location button: asking, following, or blocked */
 [data-locate][data-state="asking"] .icon { animation: asking 800ms ease-in-out infinite alternate; }
 [data-locate][data-state="on"] .icon circle { fill: currentColor; }
+.tools .icon-button[data-locate]:is([data-follow="follow"], [data-follow="heading"]) { background: var(--ink); color: var(--ink-inverse); }
+[data-locate][data-follow="heading"] .icon { rotate: 45deg; }
 [data-locate][data-state="blocked"] .icon, [data-locate][data-state="failed"] .icon { opacity: 0.5; }
 @keyframes asking { to { opacity: 0.3; scale: 0.85; } }
 

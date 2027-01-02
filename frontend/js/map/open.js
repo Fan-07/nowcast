@@ -4,6 +4,7 @@ import { openStyle } from "./open-style.js";
 
 const LABEL_ROOM = 44; // so labels at the ends of a route are not cut off
 const RADAR_OPACITY = 0.55; // the roads and the route stay readable through it
+const NEAR_PX = 80, LET_GO_MS = 60, WHEEL_MS = 300;
 const toLngLat = ({ lat, lon }) => [lon, lat];
 const zoomed = (far, near) => ["interpolate", ["linear"], ["zoom"], 8, far, 13, near];
 const line = ({ condition, points }, color) => ({
@@ -11,13 +12,12 @@ const line = ({ condition, points }, color) => ({
   geometry: { type: "LineString", coordinates: points.map(([lat, lon]) => [lon, lat]) },
 });
 
-export async function createMap(box, { palette, onTap, onMove, padding }) {
+export async function createMap(box, { palette, onTap, onMove, onTurn, onHands, padding }) {
   const map = new maplibre.Map({
     container: box, style: openStyle(palette), center: [0, 25], zoom: 1.6, maxPitch: 60,
-    attributionControl: false, dragRotate: false, pitchWithRotate: false,
+    attributionControl: false,
   });
   map.addControl(new maplibre.AttributionControl({ compact: true }), "top-right");
-  map.touchZoomRotate.disableRotation();
   await new Promise((done) => map.once("style.load", done));
   map.once("idle", () => { // the credits stay one click away, behind their "i"
     const credits = box.querySelector(".maplibregl-ctrl-attrib");
@@ -44,12 +44,52 @@ export async function createMap(box, { palette, onTap, onMove, padding }) {
     return { lat: c.lat, lon: c.lng };
   };
 
+  // Moving the map by hand. Every camera move from code cancels the gesture under way, so the page
+  // has to know from the first touch, not from the first movement.
+  let did = null, touching = false;
+  const grab = (e) => {
+    touching = e.type !== "wheel";
+    if (!did) { did = {}; onHands(true); }
+    if (!touching) setTimeout(letGo, WHEEL_MS);
+  };
+  const letGo = () => {
+    if (!did || touching || map.isMoving()) return; // still gliding: moveend comes later
+    const done = did;
+    did = null;
+    onHands(false, done);
+  };
+  const lift = (e) => { touching = !!e.touches?.length; setTimeout(letGo, LET_GO_MS); };
+  for (const start of ["touchstart", "mousedown", "wheel"]) map.on(start, grab);
+  for (const end of ["touchend", "touchcancel", "mouseup"]) addEventListener(end, lift);
+  map.on("moveend", () => setTimeout(letGo, 0));
+  for (const [event, how] of [["dragstart", "panned"], ["zoomstart", "zoomed"], ["rotatestart", "turned"], ["pitchstart", "zoomed"]]) map.on(event, (e) => e.originalEvent && did && (did[how] = true));
+  map.on("rotate", () => onTurn(map.getBearing()));
+
   const shown = new Map();
+  const beam = document.createElement("div"); // which way you face: turned with the map, under the dot
+  beam.className = "me-beam";
+  beam.hidden = true;
+  beam.setAttribute("aria-hidden", "true");
+  const beamAt = new maplibre.Marker({ element: beam, rotationAlignment: "map", pitchAlignment: "map" }).setLngLat([0, 0]).addTo(map);
+  let levelling = false; // on the way back to flat and north up
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const still = { bearing: 0, pitch: 0 };
   return {
     center,
     resize: () => map.resize(),
+    me(point, facing) {
+      const dot = shown.get("me");
+      dot?.marker.setLngLat(toLngLat(point));
+      beam.hidden = !dot || facing == null;
+      if (!beam.hidden) beamAt.setLngLat(toLngLat(point)).setRotation(facing);
+    },
+    view: () => ({ ...center(), zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }),
+    aim: (point, { zoom, pitch, bearing, down }) => map.easeTo({ center: toLngLat(point), zoom, pitch, bearing, offset: offset(down), duration: 0 }),
+    near(point, down) {
+      const at = map.project(toLngLat(point)), [x, y] = offset(down);
+      return Math.hypot(at.x - box.clientWidth / 2 - x, at.y - box.clientHeight / 2 - y) < NEAR_PX;
+    },
+    north: () => map.easeTo({ ...still, duration: calm() ? 0 : 400 }),
     badges(list) {
       const keep = new Set(list.map((b) => b.key));
       for (const [key, b] of shown) if (!keep.has(key)) { b.marker.remove(); shown.delete(key); }
@@ -59,6 +99,7 @@ export async function createMap(box, { palette, onTap, onMove, padding }) {
         old?.marker.remove();
         shown.set(b.key, { el: b.el, marker: new maplibre.Marker({ element: b.el, anchor: b.below ? "top" : "center" }).setLngLat(toLngLat(b)).addTo(map) });
       }
+      if (!shown.has("me")) beam.hidden = true;
     },
     road: (parts) => map.getSource("route").setData({ type: "FeatureCollection", features: parts.map((p) => line(p, palette.weather)) }),
     ghosts: (lines) => map.getSource("ghosts").setData({ type: "FeatureCollection", features: lines.map((points) => line({ points }, () => palette.ghost)) }),
@@ -78,8 +119,12 @@ export async function createMap(box, { palette, onTap, onMove, padding }) {
       map.fitBounds(bounds, { ...still, padding: edge, maxZoom: 14, duration: calm() ? 0 : 900 });
     },
     jump: (point, zoom) => map.easeTo({ center: toLngLat(point), zoom, offset: offset(), duration: 0 }),
-    fly: (point, zoom) => map.easeTo({ ...still, center: toLngLat(point), zoom: zoom ?? Math.max(map.getZoom(), 12), offset: offset(), duration: calm() ? 0 : 700 }),
+    fly: (point, zoom) => map.easeTo({ ...(levelling && still), center: toLngLat(point), zoom: zoom ?? Math.max(map.getZoom(), 12), offset: offset(), duration: calm() ? 0 : 700 }),
     follow: (point, heading) => map.easeTo({ center: toLngLat(point), zoom: 16.5, pitch: 50, bearing: heading, offset: offset(0.2), duration: calm() ? 0 : 900 }),
-    release: () => map.easeTo({ ...still, duration: calm() ? 0 : 500 }),
+    release() {
+      levelling = true;
+      map.easeTo({ ...still, duration: calm() ? 0 : 500 });
+      map.once("idle", () => (levelling = false));
+    },
   };
 }

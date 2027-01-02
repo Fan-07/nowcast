@@ -13,7 +13,7 @@ const RETRY_OFFLINE_MS = 60000; // with no signal, ask for a new route at most t
 export function driveView(app, params) {
   let cheering = false, cheered = false; // the arrival message: showing now, and shown already
   let held = false; // stepping through holds the map still; "Follow me" lets it go
-  let stops = params.stops, mode = params.mode ?? app.state.server.plan?.mode ?? "drive", route = null, place = null, preview = true, strays = 0, loading = false, watch, timer, lock, warned = 0, failed = null;
+  let stops = params.stops, mode = params.mode ?? app.state.server.plan?.mode ?? "drive", route = null, place = null, preview = true, strays = 0, loading = false, watch, timer, lock, tracking = false, warned = 0, failed = null;
   let offline = null; // when the signal went: the trip goes on with the saved road and forecast
   const el = h("div");
 
@@ -69,7 +69,18 @@ export function driveView(app, params) {
   }
   /** Back to following the device after stepping through. */
   const follow = () => { held = preview = false; place = null; moved(app.state.position); };
-  const show = () => { app.map.follow(place, place.heading); app.refresh(); };
+  function show() {
+    if (preview) {
+      tracking = false;
+      app.live.preview();
+      app.map.follow(place, place.heading);
+      return app.refresh();
+    }
+    app.live.drive(route, place);
+    if (!tracking) tracking = app.live.track("drive");
+    app.redraw(); // about once a second, so not under a finger
+  }
+  const awake = () => !document.hidden && navigator.wakeLock?.request("screen").then((l) => (lock = l), () => {});
   const step = (by) => {
     preview = held = true; // stepping takes over from following until "Follow me"
     const next = nextStep(route, place), current = next ? next.position : route.steps.length;
@@ -86,11 +97,12 @@ export function driveView(app, params) {
     async start() {
       watch = app.watchPosition(moved);
       timer = setInterval(() => route && load(preview ? undefined : { lat: place.lat, lon: place.lon }), REFRESH_MS);
-      navigator.wakeLock?.request("screen").then((l) => (lock = l), () => {});
+      awake();
+      document.addEventListener("visibilitychange", awake); // the phone lets go of it when the app is left
       await load();
       if (route && app.state.position) moved(app.state.position);
     },
-    leave() { watch?.(); clearInterval(timer); lock?.release(); app.map.release(); },
+    leave() { watch?.(); clearInterval(timer); document.removeEventListener("visibilitychange", awake); lock?.release(); app.live.free(); app.map.release(); },
     update({ server }) {
       if (!server.plan && params.planned) return app.home(); // ended somewhere else
       params.planned = !!server.plan;
@@ -109,6 +121,7 @@ export function driveView(app, params) {
             iconButton("weather", "Weather, keeping the plan", app.toWeather, { "data-focus": "weather" }),
             h("div", { class: "drive__preview", role: "group", "aria-label": "Move along the route" }, iconButton("back", "Previous direction", () => step(-1), { "data-focus": "prev" }), iconButton("back", "Next direction", () => step(1), { "data-focus": "next", "data-flip": "true" })),
             endButton(end)),
+          !preview && app.live.mode !== "drive" && h("div", { class: "actions" }, button("Back to me", () => app.live.track("drive"), true)),
           preview && (app.state.position && route && locate(route, [app.state.position.lat, app.state.position.lon]).offset < ON_ROAD_METRES
             ? h("div", { class: "actions" }, button("Follow me", follow, true))
             : h("p", { class: "quiet" }, "Preview. Live directions begin when you're near the start."))),

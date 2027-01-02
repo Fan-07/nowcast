@@ -1,14 +1,16 @@
 // Holds what the app knows, shows one view at a time, and keeps the map in step with it.
 // Two modes share the window: the weather screen on top, and the map beneath it.
 import { api } from "./api.js";
+import { askCompass, watchCompass } from "./compass.js";
 import { createBadges } from "./components/badge.js";
 import { button, iconButton } from "./components/parts.js";
 import { fill, h } from "./dom.js";
 import { clock, headlineText } from "./format.js";
 import { icon } from "./icons.js";
+import { createLive } from "./live.js";
 import { createLocator, trouble } from "./locate.js";
 import { createMap } from "./map/index.js";
-import { stretches } from "./nav.js";
+import { lineMetres, stretches } from "./nav.js";
 import { announce, enableNotifications, enablePush } from "./notifications.js";
 import { alertsView } from "./views/alerts.js";
 import { driveView } from "./views/drive.js";
@@ -27,6 +29,8 @@ const REOPENED = ["map", "place", "route", "drive"]; // what a reload returns to
 const LAST_VIEW = "nowcast.view", CHOSEN = "nowcast.place";
 const POLL_MS = 60000, NOTICE_MS = 6000, HELP_MS = 14000, REVEAL_MS = 700, PERMISSION_WAIT_MS = 8000;
 const MOVED_DEGREES = 0.002; // about 200 m: far enough to save where you are again
+const REDRAW_METRES = 25; // the dot moves by itself; the rest of the screen waits for this much
+const CLOSE_ZOOM = 15; // the location button comes closer first, and only then turns the map
 const ROUGH_METRES = 3000; // a fix this vague came from the network, not from GPS
 const LEAVE_MS = 300, ARRIVE_MS = 1400; // as long as the fades in styles/transitions.css
 const DAYS_MS = 3600000, RETRY_MS = 60000, UNSAVED_SECONDS = 600;
@@ -62,7 +66,9 @@ async function toMap() {
   trail = [WEATHER_ROOT, MAP_ROOT];
   await open();
   const place = current();
-  if (place && trail.at(-1) === MAP_ROOT) map.fly(place, 12);
+  if (trail.at(-1) !== MAP_ROOT) return;
+  if (place?.role === "here" && live.track("follow", { zoom: 13, hold: 0 })) return;
+  if (place) map.fly(place, 12);
 }
 const modeOf = (name) => (name in WEATHER_VIEWS ? "weather" : name in MAP_VIEWS ? "map" : (mode ?? "weather"));
 
@@ -146,6 +152,20 @@ const nameOf = (place) => (place.role === "here" && keep(`name ${spot(place)}`, 
 
 // --- drawing ---
 
+let pressing = false, redrawing = false;
+/** Redraws for a new position, about once a second: at most once a frame, and never under a finger,
+ * or the button being pressed would be swapped for a new one and the press lost. */
+function redraw() {
+  if (redrawing) return;
+  redrawing = true;
+  requestAnimationFrame(() => { redrawing = pressing ? "waiting" : false; if (!pressing) refresh(); });
+}
+addEventListener("pointerdown", () => (pressing = true), true);
+for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => {
+  pressing = false;
+  setTimeout(() => { if (redrawing === "waiting") { redrawing = false; refresh(); } }, 0); // after the click
+}, true);
+
 function refresh() {
   if (!state.server || !view) return;
   const current = view;
@@ -205,9 +225,9 @@ function drawMap({ places, extra, at = 0, pin, route, departure, stops, driver, 
   }
   if (!route && !places) drawRain([], [], 0);
   drawExtras(route, ghosts ?? []);
-  const me = driver ?? state.position ?? state.server.places.find((p) => p.role === "here");
+  const me = live.spot ?? driver ?? state.position ?? state.server.places.find((p) => p.role === "here");
   const atStart = route && !driver && me && Math.hypot(me.lat - route.points[0][0], me.lon - route.points[0][1]) < 0.002;
-  if (me && !atStart) list.push({ key: "me", kind: "me", lat: me.lat, lon: me.lon, onclick: () => map.fly(me, 16), ...(places && !driver && { link: { name: "Your location", lat: me.lat, lon: me.lon } }) });
+  if (me && !atStart) list.push({ key: "me", kind: "me", lat: me.lat, lon: me.lon, onclick: () => toMe(!!driver), ...(places && !driver && { link: { name: "Your location", lat: me.lat, lon: me.lon } }) });
   badges(list);
 }
 
@@ -333,16 +353,38 @@ async function checkForUpdate() {
 // --- where you are ---
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-let saved = null, saving = null;
+let saved = null, saving = null, drawnAt = null;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const live = createLive({
+  map: () => map, visible: () => mode === "map" && !document.hidden, calm: () => calm.matches,
+  onMode(next) {
+    showTracking(next);
+    if (view?.full) redraw(); // directions offer a way back to you
+  },
+});
+const TRACKING = { follow: "Turn the map the way you're facing", heading: "Keep the map still while it follows you" };
+function showTracking(next = live.mode) {
+  const b = slot.tools.querySelector("[data-locate]");
+  b.dataset.follow = next ?? "";
+  b.title = TRACKING[next] ?? "Your location";
+  b.setAttribute("aria-label", b.title);
+}
+/** Tapping your dot: the map comes back to you and stays with you. */
+function toMe(driving) {
+  if (live.track(driving ? "drive" : "follow")) return;
+  const me = state.position ?? state.server.places.find((p) => p.role === "here");
+  if (me) map.fly(me, 16);
+}
 const locator = createLocator({
   fallback: api.roughHere,
   onFix(position) {
     const first = !state.position;
     state.position = position;
+    live.fix(position);
     if (first && position.accuracy > ROUGH_METRES) say(trouble("rough"), HELP_MS);
-    if (first && trail.at(-1) === MAP_ROOT) map?.fly(position, 13);
+    if (first && trail.at(-1) === MAP_ROOT) live.track("follow", { zoom: 13, hold: 0 });
     if (!saved || Math.hypot(position.lat - saved.lat, position.lon - saved.lon) > MOVED_DEGREES) saveHere(position);
-    refresh();
+    if (first || lineMetres([[drawnAt.lat, drawnAt.lon], [position.lat, position.lon]]) > REDRAW_METRES) { drawnAt = position; redraw(); }
   },
   onState(next) {
     for (const b of document.querySelectorAll("[data-locate]")) b.dataset.state = next;
@@ -360,11 +402,21 @@ function saveHere(position) {
 }
 const secureAddress = () => (config.https_port && !window.isSecureContext ? `https://${location.hostname}:${config.https_port}${location.pathname}` : null);
 
-/** The location button. Asks the browser, then shows where you are; or explains what to change. */
+/** The location button. Asks the browser, then shows where you are; or explains what to change.
+ * On the map it follows you from then on, and pressing it again turns the map the way you face. */
 async function findMe() {
+  if (mode === "map" && live.mode) {
+    if (live.mode === "heading") return live.north();
+    if (map.view().zoom < CLOSE_ZOOM) return live.track("follow");
+    askCompass();
+    live.track("heading");
+    if (live.facing == null) say("Start moving, and the map turns the way you're going.");
+    return;
+  }
+  if (mode === "map" && locator.state === "on" && live.track("follow")) return; // already known, so no need to wait
   const { position, reason } = await locator.locate();
   if (position) {
-    if (mode === "map") map.fly(position, 14);
+    if (mode === "map") live.track("follow");
     const here = await saving;
     if (here?.id && mode !== "map") { state.chosen = { id: here.id }; localStorage.setItem(CHOSEN, here.id); refresh(); }
     return;
@@ -390,7 +442,7 @@ const fallbackPlace = () => { const { places } = state.server; return places.fin
 const basePlace = () => state.position ?? fallbackPlace();
 
 const app = {
-  api, state, current, choose, days, nameOf, toMap, toWeather, go, back, home, refresh, reload, act, say, fill, announce, revealRoad, locateButton,
+  api, state, current, choose, days, nameOf, toMap, toWeather, go, back, home, refresh, reload, act, say, fill, announce, revealRoad, locateButton, live, redraw,
   locate: findMe,
   watchPosition: (onMove) => locator.watch(onMove),
   /** Stops following the plan; saved trips and places stay as they are. */
@@ -413,6 +465,13 @@ const app = {
 
 // --- start ---
 
+/** The compass button: there while the map is turned, its needle pointing north. */
+function showNorth(bearing) {
+  const b = slot.tools.querySelector("[data-north]");
+  b.hidden = Math.abs(bearing) < 0.5;
+  b.querySelector("g").setAttribute("transform", `rotate(${-bearing.toFixed(1)} 12 12)`);
+}
+
 /** The map edges hidden behind panels, measured from the part left free. */
 function padding() {
   const all = slot.map.getBoundingClientRect(), free = slot.free.getBoundingClientRect();
@@ -420,11 +479,16 @@ function padding() {
 }
 
 async function loadMap(config) {
-  map = await createMap(slot.map, config, {
+  const engine = await createMap(slot.map, config, {
     padding,
+    onTurn: showNorth,
+    onHands: live.hands,
     onMove: (center) => view?.onMove?.(center),
     onTap: (point) => (view?.onTap ? view.onTap(point) : ["map", "place"].includes(trail.at(-1).name) && go("find", { use: "open", point })),
   });
+  map = { ...engine };
+  // going to look at something else ends following
+  for (const move of ["jump", "fit", "fly", "follow"]) map[move] = (...to) => { live.stop(); engine[move](...to); };
   badges = createBadges(map, { onLink: (from, to) => go("route", { stops: [from, to] }) });
   const base = current() ?? basePlace();
   if (base) map.jump(base, 12);
@@ -434,6 +498,8 @@ async function loadMap(config) {
 async function start() {
   fill(slot.brand, iconButton("weather", "Weather", toWeather), h("p", { class: "wordmark" }, "Nowcast"));
   fill(slot.tools, iconButton("bell", "Alerts", () => trail.at(-1).name !== "alerts" && go("alerts")), locateButton());
+  slot.tools.prepend(iconButton("compass", "Turn the map north up", () => live.north() || map.north(), { "data-north": "", hidden: true }));
+  watchCompass(live.compass);
   state.chosen = { id: +localStorage.getItem(CHOSEN) };
   [config] = await Promise.all([api.config(), reload()]);
   mapReady = loadMap(config);

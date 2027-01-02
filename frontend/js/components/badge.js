@@ -30,8 +30,7 @@ const DRAG_PX = 8; // a press that moves less than this is a tap
 const stopOf = new WeakMap(); // label → the place a dragged line can start or end at
 
 /** Drag from this label to another one to ask for the route between them. */
-function linkable(el, stop, onLink) {
-  stopOf.set(el, stop);
+function linkable(el, onLink) {
   el.dataset.link = "";
   const still = (e) => e.stopPropagation(); // keeps the map from panning under the drag
   el.addEventListener("mousedown", still);
@@ -69,7 +68,7 @@ function linkable(el, stop, onLink) {
       const swallow = (c) => { c.stopPropagation(); c.preventDefault(); };
       addEventListener("click", swallow, { capture: true, once: true });
       setTimeout(() => removeEventListener("click", swallow, { capture: true }), 0);
-      if (target && e.type === "pointerup") onLink(stop, stopOf.get(target));
+      if (target && e.type === "pointerup") onLink(stopOf.get(el), stopOf.get(target));
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", end);
@@ -84,11 +83,12 @@ export function createBadges(map, { onLink } = {}) {
   return (list) => {
     const next = new Map();
     for (const b of list) {
-      const { key, lat, lon, onclick, ...look } = b;
-      const looks = JSON.stringify(look), old = made.get(key);
-      if (old?.looks === looks) { next.set(key, old); continue; }
+      const { key, lat, lon, onclick, link, ...look } = b;
+      const looks = JSON.stringify([look, !!link]), old = made.get(key);
+      if (old?.looks === looks) { if (link) stopOf.set(old.el, link); next.set(key, old); continue; }
       const el = b.kind === "me" ? dot(onclick) : b.kind === "cursor" ? h("div", { class: "me me--cursor", "aria-hidden": "true" }) : b.kind === "hazard" ? hazard(look) : badge({ ...look, onclick });
-      if (look.link && onLink) linkable(el, look.link, onLink);
+      if (link) stopOf.set(el, link);
+      if (link && onLink) linkable(el, onLink);
       next.set(key, { looks, el });
     }
     made = next;
