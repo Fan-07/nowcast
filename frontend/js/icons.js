@@ -47,6 +47,7 @@ const SHAPES = {
   close: [path("M6 6l12 12M18 6 6 18")],
   bell: [path("M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15ZM10 20.5h4")],
   locate: [["circle", { cx: 12, cy: 12, r: 6 }], ["circle", { cx: 12, cy: 12, r: 1.8, class: "solid" }], path("M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5")],
+  compass: [part("needle", "M12 3.5 15.2 12H8.8Z"), ["path", { class: "solid", d: "M12 20.5 8.8 12h6.4Z" }]],
   swap: [path("M8 4v15M4.5 15.5 8 19l3.5-3.5M16 20V5M12.5 8.5 16 5l3.5 3.5")],
   plus: [path("M12 5v14M5 12h14")],
   drive: [path("M5 16.5v-4l2-5.5h10l2 5.5v4ZM5 12.5h14M6.5 16.5v2M17.5 16.5v2"), ["circle", { cx: 8.5, cy: 14.5, r: 0.9, class: "solid" }], ["circle", { cx: 15.5, cy: 14.5, r: 0.9, class: "solid" }]],

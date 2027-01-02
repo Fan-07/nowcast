@@ -5,7 +5,9 @@ const ASK = { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 };
 // Computers without GPS are often slow to give a precise fix, so a timed-out precise ask is
 // followed by one rough ask (Wi-Fi or network based) that may reuse a recent position.
 const ROUGH = { enableHighAccuracy: false, timeout: 20000, maximumAge: 300000 };
-const FOLLOW = { enableHighAccuracy: true, maximumAge: 5000 };
+// As often as the device has one: about once a second with GPS. live.js fills in the rest.
+const FOLLOW = { enableHighAccuracy: true, maximumAge: 0 };
+const VAGUE_METRES = 100, VAGUE_MS = 10000;
 
 /** What went wrong, and what to do about it. `secure` is the https address, when there is one. */
 export function trouble(reason, secure) {
@@ -27,7 +29,9 @@ export function trouble(reason, secure) {
 }
 
 const REASONS = { 1: "denied", 2: "unavailable", 3: "timeout" };
-const toPosition = ({ coords: c }) => ({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy });
+const toPosition = ({ coords: c }) => ({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy, speed: c.speed ?? null, heading: c.heading ?? null, at: Date.now() });
+/** A network guess that comes right after a good GPS fix would throw you across town. */
+export const vague = (last, next) => !!last && next.at - last.at < VAGUE_MS && next.accuracy > VAGUE_METRES && next.accuracy > 4 * last.accuracy;
 
 /**
  * onFix(position) runs on every new position; onState(state) on every change of state:
@@ -36,11 +40,13 @@ const toPosition = ({ coords: c }) => ({ lat: c.latitude, lon: c.longitude, accu
  * find the device (not when location is blocked); it resolves to null when it cannot either.
  */
 export function createLocator({ onFix, onState, fallback }) {
-  let state = "idle", watching = null, asking = null;
+  let state = "idle", watching = null, asking = null, last = null;
   const listeners = new Set();
   const set = (next) => { if (next !== state) onState((state = next)); };
   const fixed = (p) => {
     const position = toPosition(p);
+    if (vague(last, position)) return last;
+    last = position;
     onFix(position);
     listeners.forEach((listen) => listen(position));
     return position;
@@ -58,6 +64,13 @@ export function createLocator({ onFix, onState, fallback }) {
     if (watching != null) navigator.geolocation.clearWatch(watching);
     watching = null;
   }
+
+  // Some phones stop reporting to a page that was away, so ask afresh when it comes back.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || watching == null) return;
+    stopFollowing();
+    follow();
+  });
 
   /** "granted", "prompt", "denied", or "unknown" where the browser won't say. */
   async function permission() {

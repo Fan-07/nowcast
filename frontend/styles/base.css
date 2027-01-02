@@ -11,6 +11,7 @@ button, summary { cursor: pointer; touch-action: manipulation; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .icon { flex: none; width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon .solid { fill: currentColor; }
+.icon .needle { fill: var(--signal-crimson); stroke: none; }
 .icon .cut { stroke: var(--ground); }
 .icon .sun { fill: var(--icon-sun); stroke: none; }
 .icon .moon { fill: var(--icon-moon); stroke: none; }

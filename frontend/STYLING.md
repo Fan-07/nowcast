@@ -20,6 +20,8 @@ style. `uv run pytest` fails if that stops being true, or if a raw colour appear
 | `data-condition` | `clear`, `partly`, `cloudy`, `fog`, `wind`, `rain`, `heavy_rain`, `snow`, `storm` |
 | `.badge` with `data-kind` | what a map label marks: a place, a stop, or a change in the weather |
 | `.timeline` columns with `data-level` | `0` to `5` lit dots |
+| `.tools [data-locate]` with `data-follow` | `follow`, `heading` or `drive` while the map keeps up with you, empty when it doesn't |
+| `.me-beam` | the way you face, turned by the map |
 | `body[data-busy]` | present while something is saving |
 
 ## Keep

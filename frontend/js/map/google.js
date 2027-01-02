@@ -33,7 +33,7 @@ function load(key) {
   });
 }
 
-export async function createMap(box, { key, palette, onTap, onMove, padding }) {
+export async function createMap(box, { key, palette, onTap, onMove, onHands, padding }) {
   await load(key);
   const { Map: GoogleMap, OverlayView, Polyline, RenderingType } = await google.maps.importLibrary("maps");
   const canvas = document.createElement("div"); // Google repositions the box it is given
@@ -44,15 +44,17 @@ export async function createMap(box, { key, palette, onTap, onMove, padding }) {
     disableDefaultUI: true, clickableIcons: false, gestureHandling: "greedy", renderingType: RenderingType.RASTER,
   });
   /** How far the middle of the uncovered part of the map is from the middle of all of it. */
-  const offset = () => { const p = padding(); return [(p.left - p.right) / 2, (p.top - p.bottom) / 2]; };
-  const shifted = (point, sign) => {
-    const flat = map.getProjection(), at = flat.fromLatLngToPoint(point), [x, y] = offset(), scale = 2 ** map.getZoom();
+  const offset = (down = 0) => { const p = padding(); return [(p.left - p.right) / 2, (p.top - p.bottom) / 2 + down * (box.clientHeight - p.top - p.bottom)]; };
+  const shifted = (point, sign, down) => {
+    const flat = map.getProjection(), at = flat.fromLatLngToPoint(point), [x, y] = offset(down), scale = 2 ** map.getZoom();
     return flat.fromPointToLatLng(new google.maps.Point(at.x + (sign * x) / scale, at.y + (sign * y) / scale));
   };
   await new Promise((done) => (map.getProjection() ? done() : google.maps.event.addListenerOnce(map, "projection_changed", done)));
   const center = () => { const c = shifted(map.getCenter(), 1); return { lat: c.lat(), lon: c.lng() }; };
   const aim = (point) => map.panTo(shifted(new google.maps.LatLng(toLatLng(point)), -1));
   map.addListener("click", (e) => onTap({ lat: e.latLng.lat(), lon: e.latLng.lng() }));
+  map.addListener("dragstart", () => onHands(true));
+  map.addListener("dragend", () => onHands(false, { panned: true }));
   map.addListener("dragend", () => google.maps.event.addListenerOnce(map, "idle", () => onMove(center())));
 
   class Badge extends OverlayView {
@@ -71,6 +73,18 @@ export async function createMap(box, { key, palette, onTap, onMove, padding }) {
   return {
     center,
     resize() {},
+    // Google only turns and tilts maps styled in its cloud console, so this one stays north up.
+    me(point) {
+      const dot = shown.get("me");
+      if (dot) { Object.assign(dot, { lat: point.lat, lon: point.lon }); if (dot.getProjection()) dot.draw(); }
+    },
+    view: () => ({ ...center(), zoom: map.getZoom(), pitch: 0, bearing: 0 }),
+    aim(point, { zoom, down }) {
+      if (Math.round(zoom) !== map.getZoom()) map.setZoom(Math.round(zoom));
+      map.setCenter(shifted(new google.maps.LatLng(toLatLng(point)), -1, down));
+    },
+    near: () => false,
+    north() {},
     badges(list) {
       const keep = new Set(list.map((b) => b.key));
       for (const [id, b] of shown) if (!keep.has(id)) { b.setMap(null); shown.delete(id); }
