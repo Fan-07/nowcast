@@ -19,6 +19,6 @@ services:
       - key: OLLAMA_MODELS
         value: ""  # no GPU on Render; the local AI stays on your own computer
       - key: NOWCAST_CONTACT
-        value: https://fan-07.github.io
+        value: https://fa-wn.github.io
       - key: NOWCAST_VAPID_KEY
         sync: false  # set it once in the dashboard (see .env.example), so alerts survive restarts

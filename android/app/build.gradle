@@ -34,7 +34,7 @@ android {
         versionName version
 
         buildConfigField "String", "SERVER", "\"https://${host}\""
-        buildConfigField "String", "REPO", "\"Fan-07/nowcast\""  // where "Update now" looks
+        buildConfigField "String", "REPO", "\"fa-wn/nowcast\""  // where "Update now" looks
         resValue "string", "hostName", host
     }
 

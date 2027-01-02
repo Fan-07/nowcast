@@ -45,14 +45,14 @@ class Settings:
     key_file: str = ""
     tunnel: bool = False  # a public https address through Cloudflare, for the phone away from home
     passcode: str = ""  # asked once of anyone coming through the tunnel; made up when empty
-    contact: str = "https://fan-07.github.io"  # given to push services with each alert
+    contact: str = "https://fa-wn.github.io"  # given to push services with each alert
     vapid_key: str = ""  # the push signing key; empty: made once and kept in data/vapid.pem
     # SHA-256 fingerprints of the keys the Android app is signed with (public, not secrets). The
     # site lists them at /.well-known/assetlinks.json so the app opens without a browser bar.
     android_certs: tuple[str, ...] = (
         "4D:B9:50:A0:13:06:B9:B5:B5:5C:EB:8B:8B:92:E5:75:D8:2D:61:5D:55:9A:F5:13:7A:9D:77:32:C5:2B:34:A5",
     )
-    releases: str = "Fan-07/nowcast"  # the GitHub repo the apps check for a newer version
+    releases: str = "fa-wn/nowcast"  # the GitHub repo the apps check for a newer version
     db_path: Path = ROOT / "data" / "nowcast.db"
     engine_path: Path = ROOT / "config" / "engine.toml"
 

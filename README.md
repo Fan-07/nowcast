@@ -14,9 +14,9 @@ No accounts, no keys, no ads. Only coordinates and searches leave the server, to
 
 | on | how |
 |---|---|
-| **Android** | download `nowcast-vX.apk` from [Releases](https://github.com/Fan-07/nowcast/releases/latest), open it, allow **Install unknown apps** for your browser once, then **Install**. Android 7 or newer. No browser needed |
+| **Android** | download `nowcast-vX.apk` from [Releases](https://github.com/fa-wn/nowcast/releases/latest), open it, allow **Install unknown apps** for your browser once, then **Install**. Android 7 or newer. No browser needed |
 | **iPhone** | open [nowcast-f4ho.onrender.com](https://nowcast-f4ho.onrender.com) in Safari, **Share → Add to Home Screen**. Apple doesn't allow installing apps from GitHub |
-| **Windows, Mac, Linux** | the file marked for your system on [Releases](https://github.com/Fan-07/nowcast/releases/latest). The Mac one needs an Apple chip (M1 or newer) |
+| **Windows, Mac, Linux** | the file marked for your system on [Releases](https://github.com/fa-wn/nowcast/releases/latest). The Mac one needs an Apple chip (M1 or newer) |
 
 The Android app is an app of its own: its whole interface is inside the APK and opens at once, and only the weather comes from the server. When GitHub has a newer version, an **Update now** window downloads and installs it for you. Allow location and turn on alerts from the bell, and the app checks for alerts about every 15 minutes even when it's closed. The desktop app opens the hosted Nowcast.
 
